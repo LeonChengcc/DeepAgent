@@ -33,6 +33,7 @@ class StepTracker:
     max_attempts: int = 6
     done: list[str] = field(default_factory=list)
     attempts: dict[str, int] = field(default_factory=dict)
+    paused: Callable[[], bool] = field(default=lambda: False, repr=False)
     _lock: threading.RLock = field(default_factory=threading.RLock, repr=False)
 
     def __post_init__(self) -> None:
@@ -50,7 +51,7 @@ class StepTracker:
     @property
     def next_step(self) -> StepSpec | None:
         for step in self.workflow.steps:
-            if step.id not in self.done:
+            if not step.stage and step.id not in self.done:
                 return step
         return None
 
@@ -67,7 +68,7 @@ class StepTracker:
         return self.attempts.get(current.id, 0) >= self.max_attempts
 
     def position(self) -> tuple[int, int]:
-        return len(self.done), len(self.workflow.steps)
+        return len(self.done), len(self.workflow.step_ids)
 
     def is_current(self, step_id: str) -> bool:
         current = self.next_step
@@ -110,11 +111,12 @@ def visible_tools(
     tracker: StepTracker | None,
     general: list[str],
 ) -> list[str]:
-    """Step ids visible to the model: general tools plus at most one workflow step."""
+    """Expose the current gate and its stage operations alongside general tools."""
     names = list(general)
     if workflow is not None and tracker is not None:
         step = visible_step(workflow, tracker)
         if step is not None:
+            names.extend(item.id for item in workflow.steps if item.stage == step.id)
             names.append(step.id)
     return names
 
@@ -195,7 +197,7 @@ def build_step_tool(
     extra_dirs: tuple[Path, ...] = (),
     on_event: Callable[[str, dict[str, Any]], None] | None = None,
 ) -> StructuredTool:
-    """Workflow tool: enforces order, fixed step args and produce verification in code.
+    """Apply the workflow guard, fixed arguments and completion checks.
 
     The tool is named after the step, not after the exe: one workflow may use the
     same exe twice (e.g. index/baseline_index) and each occurrence must be
@@ -203,8 +205,13 @@ def build_step_tool(
     """
 
     def run(**kwargs: Any) -> dict[str, Any]:
-        if not tracker.is_current(step.id):
-            message = guard_message(tracker.workflow, tracker, step.id)
+        if tracker.paused():
+            return {"ok": False, "log": "等待工程师澄清，本轮执行已暂停。"}
+        if not tracker.is_current(step.stage or step.id):
+            message = (
+                f"操作 {step.id} 仅在阶段 {step.stage} 可用。"
+                if step.stage else guard_message(tracker.workflow, tracker, step.id)
+            )
             if on_event:
                 on_event("error", {"message": message, "step": step.id})
             return {"ok": False, "log": message, "blocked": True}
@@ -218,11 +225,12 @@ def build_step_tool(
                 {"tool": spec.id, "args": merged, "step": step.id, "forced": forced},
             )
         result = _run_spec(spec, merged, workspace, extra_dirs)
-        if not result.get("ok"):
-            used = tracker.record_attempt(step.id)
-            result["attempts"] = used
-            result["exhausted"] = tracker.exhausted
-        result = _verify_and_record(step, tracker, workspace, result)
+        if not step.stage:
+            if not result.get("ok"):
+                used = tracker.record_attempt(step.id)
+                result["attempts"] = used
+                result["exhausted"] = tracker.exhausted
+            result = _verify_and_record(step, tracker, workspace, result)
         if on_event:
             on_event(
                 "tool_result",
@@ -234,15 +242,21 @@ def build_step_tool(
                     "step": step.id,
                 },
             )
-            if result.get("ok"):
+            if result.get("ok") and not step.stage:
                 on_event("step_done", {"step": step.id, "progress": result.get("progress")})
         return result
 
+    schema = spec.json_schema()
+    if step.stage or any(item.stage == step.id for item in tracker.workflow.steps):
+        for name in step.args:
+            schema["properties"].pop(name)
+        if "required" in schema:
+            schema["required"] = [name for name in schema["required"] if name not in step.args]
     return StructuredTool.from_function(
         func=run,
         name=step.id,
         description=f"{spec.desc}（工作流步骤 {step.id}，底层工具 {spec.id}）",
-        args_schema=spec.json_schema(),
+        args_schema=schema,
     )
 
 
@@ -380,8 +394,11 @@ def build_publish_tool(
     store: Any,
     get_context: Callable[[], tuple[str, str]],
     default_workflow: str = "",
+    review_rules: Any = None,
+    on_review_failed: Callable[[list[str]], None] | None = None,
+    scenarios: dict[str, WorkflowSpec] | None = None,
 ) -> StructuredTool:
-    """intake -> dev handoff: writes a versioned work order."""
+    """intake -> dev handoff: reviews the draft, then writes a versioned work order."""
 
     def run(
         goal: str,
@@ -389,8 +406,34 @@ def build_publish_tool(
         inputs: dict[str, str] | None = None,
         constraints: list[str] | None = None,
         expected_version: int = 0,
+        scenario: str = "",
     ) -> dict[str, Any]:
+        from .review import Draft, format_issues, review
+
         work_order_id, source = get_context()
+        draft = Draft(
+            goal=goal,
+            acceptance=tuple(acceptance or ()),
+            inputs=inputs or {},
+            constraints=tuple(constraints or ()),
+        )
+        issues = review(draft, review_rules) if review_rules is not None else []
+        if scenarios:
+            if scenario not in scenarios:
+                issues.append("请选择适用场景：" + "、".join(scenarios))
+            else:
+                for key in scenarios[scenario].input_keys:
+                    if not draft.inputs.get(key, "").strip():
+                        issues.append(f"缺少场景输入 '{key}'")
+        if issues:
+            if on_review_failed:
+                on_review_failed(issues)
+            return {
+                "ok": False,
+                "log": format_issues(issues, review_rules) if review_rules else "\n".join(issues),
+                "issues": issues,
+                "next": "ask_engineer",
+            }
         try:
             order = store.publish(
                 work_order_id=work_order_id,
@@ -400,7 +443,7 @@ def build_publish_tool(
                 constraints=list(constraints or []),
                 expected_version=int(expected_version),
                 source=source,
-                workflow=default_workflow,
+                workflow=scenario if scenarios else default_workflow,
             )
         except Exception as exc:  # surfaced to the model, not raised
             return {"ok": False, "log": f"发布失败: {exc}"}
@@ -410,13 +453,26 @@ def build_publish_tool(
             "work_order": order.to_dict(),
         }
 
+    description = (
+        "把工程师确认后的完整需求发布为工单，产生只增不改的新版本。"
+        "首次发布 expected_version=0，修订时传入当前版本号。"
+    )
+    if review_rules is not None:
+        description += (
+            " 发布前会校验目标、输入、验收是否齐备；返回 ok=false 且带 issues 时，"
+            "说明工单有缺陷，你要向工程师追问这些缺口，补齐后重新调用。"
+        )
+
+    if scenarios:
+        description += " 任务场景：" + "；".join(
+            f"{ref}（{flow.name}，输入：{', '.join(flow.input_keys)}）"
+            for ref, flow in scenarios.items()
+        )
+
     return StructuredTool.from_function(
         func=run,
         name="publish_work_order",
-        description=(
-            "把工程师确认后的完整需求发布为工单，产生只增不改的新版本。"
-            "首次发布 expected_version=0，修订时传入当前版本号。"
-        ),
+        description=description,
         args_schema={
             "type": "object",
             "properties": {
@@ -436,6 +492,7 @@ def build_publish_tool(
                     "items": {"type": "string"},
                     "description": "必须遵守的硬性约束",
                 },
+                "scenario": {"type": "string", "description": "已识别的任务场景引用"},
                 "expected_version": {
                     "type": "integer",
                     "description": "期望的当前版本；0 表示新建",

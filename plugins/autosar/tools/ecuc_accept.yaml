@@ -1,0 +1,10 @@
+id: ecuc_accept
+desc: 提交 ECUC 阶段；根据工单输入校验配置、生成清单和头文件，然后执行静态检查
+exe: scripts/ecuc_accept.py
+args: ["--input", "{input}", "--config", "{config}", "--manifest", "{manifest}", "--output", "{output}"]
+inputs:
+  input: {type: path, required: true}
+  config: {type: path, required: true}
+  manifest: {type: path, required: true}
+  output: {type: path, required: true}
+timeout: 180

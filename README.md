@@ -1,90 +1,105 @@
-﻿# AutoSAR CP Agent Harness
+# AutoSAR CP Agent Harness
 
-鎶?AutoSAR CP 鐨勫紑鍙戞椿鍔ㄤ氦缁?Agent 鎺ㄥ姩锛屼絾纭畾鎬х敱**浠ｇ爜灞傜殑绾︽潫浣撶郴**淇濊瘉锛屼笉渚濊禆妯″瀷鑷銆?
+把 AutoSAR CP 的开发活动交给 Agent 推动，但确定性由**代码层的约束体系**保证，不依赖模型自觉。
 
-璁捐鏂囨。瑙?[DESIGN.md](docs/DESIGN.md)锛屼笂鎵嬩綋楠岃 [TRY_IT.md](docs/TRY_IT.md)銆?
+设计文档见 [DESIGN.md](docs/DESIGN.md)，上手体验见 [TRY_IT.md](docs/TRY_IT.md)，实测记录见 [ACCEPTANCE.md](docs/ACCEPTANCE.md)。
 
-## 纭畾鎬т粠鍝潵
+## 确定性从哪来
 
-| 鎵嬫 | 钀界偣 |
+| 手段 | 落点 |
 |---|---|
-| 涓婁笅鏂囬殧绂?| `DevState` 閲屾病鏈?`messages`锛宒ev 鍙宸ュ崟 |
-| 涓嶈兘璺虫 | 鍙毚闇蹭笅涓€涓湭瀹屾垚姝ラ鐨勫伐鍏?|
-| 涓嶈兘鍥為€€ | 宸插畬鎴愮殑姝ラ宸ュ叿琚Щ闄?|
-| 涓嶈兘鍋囧畬鎴?| 姝ラ浜х墿鐢变唬鐮佹鏌ワ紝鏂囦欢涓嶅湪灏变笉鎺ㄨ繘 |
-| 鍙傛暟涓嶅彲绡℃敼 | 姝ラ鐨勫浐瀹氬弬鏁板啓鍦?workflow YAML锛屼唬鐮佸眰瑕嗙洊妯″瀷缁欑殑鍙傛暟 |
-| 婧簮 | 宸ュ崟鍙涓嶆敼锛屼簨浠跺弻鍐?JSONL |
+| 上下文隔离 | Intake 按工单保留对话，Dev 按工单版本保存执行历史 |
+| 输入绑定 | 发布时校验场景所需输入，运行时由 YAML 引用工单中的文件 |
+| 阶段验收 | ECUC 场景开放一组工具，由代码复核配置、生成清单、头文件与静态检查 |
+| 人工澄清 | Dev 提交问题和依据，Intake 获取答复后恢复执行或发布修订版 |
+| 溯源 | 工单只追加版本，执行进度和产物按版本存放 |
 
-## 瀹夎
+## 安装
 
 ```powershell
 py -3.13 -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
-Copy-Item .env.example .env    # 濉叆 endpoint / key / 妯″瀷鍚?
+Copy-Item .env.example .env    # 填入 endpoint / key / 模型名
 ```
 
-宸ュ叿涓嶉渶瑕佺紪璇戙€俙tools/*.yaml` 閲岀殑 `exe` 鍙互鐩存帴鍐?Python 鑴氭湰锛坄scripts/xxx.py`锛夛紝
-骞冲彴鐢ㄨ繍琛?harness 鐨勮В閲婂櫒鍚姩瀹冿紝涔熷彲浠ュ啓 `.exe` 鍘熺敓绋嬪簭锛屼袱绉嶆贩鐢ㄦ病鏈夊尯鍒€?
-闇€瑕佹寚瀹氬埆鐨勮В閲婂櫒鏃惰 `HARNESS_PYTHON`銆?
+工具不需要编译。`tools/*.yaml` 里的 `exe` 可以直接写 Python 脚本（`scripts/xxx.py`），
+平台用运行 harness 的解释器启动它，也可以写 `.exe` 原生程序，两种混用没有区别。
+需要指定别的解释器时设 `HARNESS_PYTHON`。
 
-## 浣跨敤
+## 使用
 
 ```powershell
-# 浜や簰寮忥細榛樿瀵硅瘽 Agent锛?dev 鍒囨崲鍚?/run 鎺ㄨ繘宸ヤ綔娴?
-.\.venv\Scripts\python -m harness --profile autosar --order WO-001
+# 交互式：工单通过校验后自动交给 Dev
+.\.venv\Scripts\python -m harness --profile autosar --order WO-001 --workspace .\workspaces\demo
 
-# 鍗曞彂
-.\.venv\Scripts\python -m harness --mode chat --order WO-001 --message "鎶?in/a.arxml 鎶芥垚閰嶇疆澶村苟绛炬敹"
+# 单发
+.\.venv\Scripts\python -m harness --mode chat --order WO-001 --message "从 D:/inputs/candidate.arxml 抽取 ECUC 配置并生成配置头，验收要求静态检查通过"
 .\.venv\Scripts\python -m harness --mode dev  --order WO-001
 .\.venv\Scripts\python -m harness --mode status --order WO-001
 
-# 鍒楀嚭娉ㄥ唽琛?
+# 列出注册表
 .\.venv\Scripts\python -m harness --list
 ```
 
-## 鐩綍
+当前交互式场景是 ECUC 配置生成。用工单工作区内的相对路径或输入文件的绝对路径提交 ARXML。
+验收通过后终端会打印产物目录，其中有配置清单、生成的头文件和 `acceptance.json`。
+五条逐步执行的样例流程可通过 `tools.platform_check` 运行。
+
+## 目录
 
 ```
-harness/            骞冲彴浠ｇ爜锛堜笉鍚笟鍔★級
-  contracts.py        浜斾釜濂戠害鐨勬ā鍨嬩笌鏍￠獙
-  registry.py         鎻掍欢鎵弿銆佹彃浠?璧勬簮瑙ｆ瀽銆佸紩鐢ㄦ牎楠?
-  process.py          宸ュ叿鎵ц锛圥ython 鑴氭湰鎴栧師鐢?exe锛夈€佺紪鐮佸洖閫€銆佽繘绋嬫爲娓呯悊
-  tools.py            宸ュ叿鏋勯€犮€佹楠ゅ畧鍗€佷骇鐗╂牎楠屻€乺un_python 娌欑
-  events.py  render.py 娴佸紡浜嬩欢涓庣粓绔覆鏌?
-  streaming.py        LangGraph 浜嬩欢娴?鈫?harness 浜嬩欢
-  assembly.py         鍞竴 import deepagents 鐨勫湴鏂?
-  app.py  __main__.py REPL銆佽矾鐢便€佸叆鍙?
+harness/            平台代码（不含业务）
+  contracts.py        五个契约的模型与校验
+  registry.py         插件扫描、插件:资源解析、引用校验
+  process.py          工具执行（Python 脚本或原生 exe）、编码回退、进程树清理
+  tools.py            工具构造、步骤守卫、产物校验、run_python 沙箱
+  events.py  render.py 流式事件与终端渲染
+  streaming.py        LangGraph 事件流 -> harness 事件
+  assembly.py         唯一 import deepagents 的地方
+  app.py  __main__.py REPL、路由、入口
   agents/             states / workorder / intake / dev / pair
-plugins/autosar/    涓氬姟鎻掍欢锛?1 涓?Python 宸ュ叿銆? 鏉″伐浣滄祦銆? 涓妧鑳姐€? 涓彁绀鸿瘝
-  scripts/            宸ュ叿瀹炵幇锛圷AML 閲岀殑 exe 鐩存帴鎸囧悜杩欓噷锛?
-profiles/           Agent 瑁呴厤鏂规
-tests/              浠ｇ爜娴嬭瘯銆佸姛鑳芥祴璇曘€佸紓甯哥敤渚嬨€佺湡瀹炴ā鍨嬫祴璇?
+plugins/autosar/    业务插件：ECUC 阶段执行场景、五条样例工作流、技能和 Python 工具
+  scripts/            工具实现（YAML 里的 exe 直接指向这里）
+  data/real/          100 个真实 ARXML 测试数据
+profiles/           Agent 装配方案
+tests/              代码测试、功能测试、异常用例、真实模型测试
+tools/              验收脚本（五条业务全跑）
 ```
 
-## 娴嬭瘯
+## 测试
 
 ```powershell
-.\.venv\Scripts\python -m pytest tests -q                       # 鍏ㄩ儴 170 涓?
-.\.venv\Scripts\python -m pytest tests -q -m "not model"       # 绂荤嚎 166 涓?
-.\.venv\Scripts\python -m pytest tests -q -m model             # 鐪熷疄妯″瀷 4 涓?
-.\.venv\Scripts\python -m tools.platform_check                 # 浜旀潯涓氬姟鍏ㄨ窇
+.\.venv\Scripts\python -m pytest tests -q                       # 全部测试
+.\.venv\Scripts\python -m pytest tests -q -m "not model"       # 离线测试
+.\.venv\Scripts\python -m pytest tests -q -m model              # 真实模型 4 个
+.\.venv\Scripts\python -m tools.platform_check                 # 五条业务全跑
 ```
 
-`tests/test_tool_chain.py` 鐢?100 涓湡瀹?ARXML锛坄plugins/autosar/data/real/`锛夎窇瀹屾暣閾捐矾锛?
-鍚?13 姝ュ叏娴佺▼涓?9 涓紓甯哥敤渚嬨€?
+`tests/test_tool_chain.py` 用 100 个真实 ARXML（`plugins/autosar/data/real/`）跑完整链路，
+含 13 步全流程与 9 个异常用例。
 
-## 鎵╁睍
+## 扩展
 
-| 鎿嶄綔 | 鍋氭硶 | 骞冲彴鏀瑰姩 |
+| 操作 | 做法 | 平台改动 |
 |---|---|---|
-| 鍔犲伐鍏?| YAML 杩?`plugins/<p>/tools/` + exe 杩?`bin/` | 0 |
-| 鍔犲伐浣滄祦 | YAML 杩?`plugins/<p>/workflows/` | 0 |
-| 鍔犳妧鑳?| `plugins/<p>/skills/<name>/SKILL.md` | 0 |
-| 鍔?Agent | 鏀?profile YAML | 0 |
-| 鍔犱笟鍔″钩鍙?| 鏂版彃浠剁洰褰?+ 鏂?profile | 0 |
+| 加工具 | YAML 进 `plugins/<p>/tools/` + 脚本进 `scripts/` | 0 |
+| 加工作流 | YAML 进 `plugins/<p>/workflows/` | 0 |
+| 加技能 | `plugins/<p>/skills/<name>/SKILL.md` | 0 |
+| 加 Agent | 改 profile YAML | 0 |
+| 加业务平台 | 新插件目录 + 新 profile | 0 |
 
-## 宸茬煡鐜瑕佹眰
+工单校验规则在 profile 的 `review:` 段，插件可自行收紧，平台代码不动。
 
-- Windows 涓婂繀椤昏 `PYTHONUTF8=1`锛坄__main__.py` 宸茶缃級锛屽惁鍒欎腑鏂囪緭鍑哄彉 `cp936` 涔辩爜
-- 鍑虹綉闇€瑕佷唬鐞嗘椂锛岃 `HARNESS_HTTP_PROXY`锛屾湭璁惧垯鍥炶惤绯荤粺浠ｇ悊
-- 绔偣鏈変涪鍖呮椂 `assembly.RetryingTransport` 浼氶噸璇曪紝`HARNESS_MAX_RETRIES` 鎺у埗搴旂敤灞傞噸璇?
+## 稳定性
+
+| 场景 | 处理 |
+|---|---|
+| 端点丢包 | `assembly.RetryingTransport` 10 次指数退避 |
+| 运行中断连 | `app` 从 checkpoint 重试整轮（`agent.turn_retries`） |
+| 模型多传参数 | 参数校验错误以 `{ok:false}` 返回，模型下一轮自行修正 |
+| 中断退出 | 步骤进度落 `steps.json`，下次启动从断点继续 |
+
+## 已知环境要求
+
+- Windows 上必须让 `PYTHONUTF8=1`（`__main__.py` 已设置），否则中文输出变 `cp936` 乱码
+- 出网需要代理时，设 `HARNESS_HTTP_PROXY`，未设则回落系统代理

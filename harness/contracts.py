@@ -132,6 +132,7 @@ class StepSpec:
     needs: tuple[str, ...] = ()
     optional: bool = False
     args: dict[str, Any] = field(default_factory=dict)
+    stage: str = ""
 
 
 @dataclass(frozen=True)
@@ -142,6 +143,15 @@ class WorkflowSpec:
     plugin: str = ""
     source: str = ""
 
+    @property
+    def input_keys(self) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(
+            value.removeprefix("$inputs.")
+            for step in self.steps
+            for value in step.args.values()
+            if isinstance(value, str) and value.startswith("$inputs.")
+        ))
+
     def step(self, step_id: str) -> StepSpec | None:
         for item in self.steps:
             if item.id == step_id:
@@ -150,7 +160,8 @@ class WorkflowSpec:
 
     @property
     def step_ids(self) -> tuple[str, ...]:
-        return tuple(item.id for item in self.steps)
+        """Progress counts gate and legacy step IDs; stage operations are repeatable."""
+        return tuple(item.id for item in self.steps if not item.stage)
 
 
 @dataclass(frozen=True)
@@ -158,6 +169,21 @@ class PluginManifest:
     id: str
     version: str
     root: Path
+
+
+@dataclass(frozen=True)
+class ReviewRules:
+    """Quality gate applied to a draft work order before it is published."""
+
+    goal_min_chars: int = 8
+    goal_forbidden: tuple[str, ...] = ("改一下", "优化一下", "弄好", "看看", "随便")
+    acceptance_min_items: int = 1
+    acceptance_min_chars: int = 4
+    acceptance_markers: tuple[str, ...] = ()
+    require_inputs: bool = True
+    input_suffixes: tuple[str, ...] = (".arxml", ".xml")
+    require_goal_mentions_input: bool = True
+    ask_hint: str = ""
 
 
 @dataclass(frozen=True)
@@ -177,6 +203,8 @@ class ProfileSpec:
     id: str
     agents: dict[str, AgentProfile]
     source: str = ""
+    review: ReviewRules | None = None
+    scenarios: tuple[str, ...] = ()
 
     def agent(self, role: str) -> AgentProfile:
         try:
@@ -296,10 +324,14 @@ def load_workflow(path: Path, plugin: str) -> WorkflowSpec:
                 needs=tuple(str(n) for n in (item.get("needs", []) or [])),
                 optional=bool(item.get("optional", False)),
                 args={str(k): v for k, v in raw_args.items()},
+                stage=str(item.get("stage", "")),
             )
         )
 
+    gates = {step.id for step in steps if not step.stage}
     for step in steps:
+        if step.stage and step.stage not in gates:
+            raise ContractError(f"{where}: operation '{step.id}' references unknown stage '{step.stage}'")
         for need in step.needs:
             if need not in seen:
                 raise ContractError(f"{where}: step '{step.id}' needs unknown step '{need}'")
@@ -340,7 +372,57 @@ def load_profile(path: Path) -> ProfileSpec:
             permissions=tuple(spec.get("permissions", []) or ()),
             model=spec.get("model"),
         )
-    return ProfileSpec(id=profile_id, agents=agents, source=str(path))
+    return ProfileSpec(
+        id=profile_id,
+        agents=agents,
+        review=_load_review(raw["review"], where) if "review" in raw else None,
+        scenarios=tuple(raw.get("scenarios", ())),
+        source=str(path),
+    )
+
+
+def _load_review(raw: dict[str, Any], where: str) -> ReviewRules:
+    """Profile-level review rules; every field is optional and falls back to defaults."""
+    if not isinstance(raw, dict):
+        raise ContractError(f"{where}: 'review' must be a mapping")
+    defaults = ReviewRules()
+
+    def names(key: str, fallback: tuple[str, ...]) -> tuple[str, ...]:
+        value = raw.get(key)
+        if value is None:
+            return fallback
+        if isinstance(value, str):
+            return (value,)
+        if not isinstance(value, list):
+            raise ContractError(f"{where}: review.{key} must be a list")
+        return tuple(str(item) for item in value)
+
+    def flag(key: str, fallback: bool) -> bool:
+        value = raw.get(key)
+        return fallback if value is None else bool(value)
+
+    def number(key: str, fallback: int) -> int:
+        value = raw.get(key)
+        if value is None:
+            return fallback
+        try:
+            return int(value)
+        except (TypeError, ValueError) as exc:
+            raise ContractError(f"{where}: review.{key} must be an integer") from exc
+
+    return ReviewRules(
+        goal_min_chars=number("goal_min_chars", defaults.goal_min_chars),
+        goal_forbidden=names("goal_forbidden", defaults.goal_forbidden),
+        acceptance_min_items=number("acceptance_min_items", defaults.acceptance_min_items),
+        acceptance_min_chars=number("acceptance_min_chars", defaults.acceptance_min_chars),
+        acceptance_markers=names("acceptance_markers", ()),
+        require_inputs=flag("require_inputs", defaults.require_inputs),
+        input_suffixes=names("input_suffixes", defaults.input_suffixes),
+        require_goal_mentions_input=flag(
+            "require_goal_mentions_input", defaults.require_goal_mentions_input
+        ),
+        ask_hint=str(raw.get("ask_hint", "")),
+    )
 
 
 def load_manifest(path: Path) -> PluginManifest:

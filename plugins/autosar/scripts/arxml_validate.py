@@ -20,14 +20,8 @@ ELEMENT_KINDS = (
 )
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--input", required=True)
-    parser.add_argument("--output", required=True)
-    parser.add_argument("--strict", action="store_true")
-    args = parser.parse_args()
-
-    root = read_xml(args.input)
+def inspect_arxml(input_path: str) -> dict:
+    root = read_xml(input_path)
     findings: list[dict] = []
     if root.tag.rsplit("}", 1)[-1] != "AUTOSAR":
         findings.append({"level": "error", "rule": "ROOT", "message": "root element is not AUTOSAR"})
@@ -81,18 +75,28 @@ def main() -> None:
         findings.append({"level": "warning", "rule": "PKGS", "message": "missing AR-PACKAGES"})
 
     errors = [item for item in findings if item["level"] == "error"]
-    payload = {
-        "file": args.input,
+    return {
+        "file": input_path,
         "ok": not errors,
         "counts": counts,
         "packages": len(packages),
         "findings": findings,
-        "strict": bool(args.strict),
     }
-    write_json(args.output, payload)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--input", required=True)
+    parser.add_argument("--output", required=True)
+    parser.add_argument("--strict", action="store_true")
+    args = parser.parse_args()
+
+    payload = inspect_arxml(args.input)
+    write_json(args.output, {**payload, "strict": args.strict})
+    errors = sum(finding["level"] == "error" for finding in payload["findings"])
     if errors and args.strict:
-        raise ToolFailure(f"validation failed with {len(errors)} error(s)")
-    emit({"ok": True, "errors": len(errors), "warnings": len(findings) - len(errors), "output": args.output})
+        raise ToolFailure(f"validation failed with {errors} error(s)")
+    emit({"ok": True, "errors": errors, "warnings": len(payload["findings"]) - errors, "output": args.output})
 
 
 if __name__ == "__main__":

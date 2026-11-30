@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from shutil import copyfile
 from pathlib import Path
 
 import pytest
@@ -66,8 +67,8 @@ def test_intake_publishes_work_order_when_complete(live_config, live_registry, t
     app = _app(live_config, live_registry, tmp_path, "WO-PUB")
     try:
         app.chat(
-            "目标：从 in/VCUEcuConfiguration.arxml 抽取 EcuC 配置并完成追溯签收。"
-            "验收：签收门禁全部通过，追溯覆盖率 >= 0.9。硬约束：头文件不得使用浮点类型。"
+            "目标：从 candidate.arxml 抽取 EcuC 配置并生成配置头。"
+            "验收：配置和头文件静态检查通过。硬约束：头文件不得使用浮点类型。"
         )
         assert app.store.head_version(app.work_order_id) == 1, "intake did not publish"
         order = app.store.latest(app.work_order_id)
@@ -79,13 +80,14 @@ def test_intake_publishes_work_order_when_complete(live_config, live_registry, t
 
 
 def test_dev_run_completes_workflow_and_keeps_context_isolated(
-    live_config, live_registry, tmp_path: Path
+    live_config, live_registry, tmp_path: Path, real_arxml_large: Path
 ) -> None:
     app = _app(live_config, live_registry, tmp_path, "WO-DEV")
+    copyfile(real_arxml_large, app.workspace / "candidate.arxml")
     try:
         app.chat(
-            "目标：抽取 VCUEcuConfiguration.arxml 的 EcuC 配置并完成追溯签收。"
-            "验收：签收门禁通过。硬约束：头文件不得用浮点类型。"
+            "目标：从 candidate.arxml 抽取 EcuC 配置并生成配置头。"
+            "验收：配置和头文件静态检查通过。硬约束：头文件不得用浮点类型。"
         )
         assert app.store.head_version(app.work_order_id) == 1, "intake did not publish"
 
@@ -102,19 +104,20 @@ def test_dev_run_completes_workflow_and_keeps_context_isolated(
         assert {event["agent"] for event in events} == {"intake", "dev"}
         assert sum(1 for event in events if event["agent"] == "dev") > 10
         assert [event["seq"] for event in events] == sorted(event["seq"] for event in events)
-        signoff = json.loads((app.workspace / "out" / "signoff.json").read_text(encoding="utf-8"))
-        assert signoff["signed_off"] is True
+        report = app.steps_file.parent / "artifacts/out/acceptance.json"
+        assert json.loads(report.read_text(encoding="utf-8"))["ok"] is True
     finally:
         app.bus.close()
 
 
-def test_resumed_run_keeps_completed_steps(live_config, live_registry, tmp_path: Path) -> None:
+def test_resumed_run_keeps_completed_steps(live_config, live_registry, tmp_path: Path, real_arxml_large: Path) -> None:
     """A second invocation must pick up the recorded step list, not restart."""
     app = _app(live_config, live_registry, tmp_path, "WO-RESUME")
+    copyfile(real_arxml_large, app.workspace / "candidate.arxml")
     try:
         app.chat(
-            "目标：抽取 in/VCUEcuConfiguration.arxml 的 EcuC 配置并完成追溯签收。"
-            "验收：签收门禁全部通过，追溯覆盖率 >= 0.9。硬约束：头文件不得使用浮点类型。"
+            "目标：从 candidate.arxml 抽取 EcuC 配置并生成配置头。"
+            "验收：配置和头文件静态检查通过。硬约束：头文件不得使用浮点类型。"
         )
         assert app.store.head_version(app.work_order_id) == 1, "intake did not publish"
         app.run_dev()

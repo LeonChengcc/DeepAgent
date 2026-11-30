@@ -1,4 +1,16 @@
 id: autosar
+scenarios: [autosar:ecuc_generation]
+review:
+  goal_min_chars: 10
+  goal_forbidden: ["改一下", "优化一下", "弄好", "看看", "随便", "处理下"]
+  acceptance_min_items: 1
+  acceptance_min_chars: 4
+  acceptance_markers: ["签收", "覆盖率", "通过", ">=", "≥", "不得", "必须", "一致", "产物"]
+  require_inputs: true
+  input_suffixes: [".arxml", ".xml"]
+  require_goal_mentions_input: true
+  ask_hint: "请把这几点一次性补齐，补齐后我再发布。"
+
 agents:
   intake:
     prompt: autosar:intake

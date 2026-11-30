@@ -98,6 +98,11 @@ class Registry:
         from .tools import BUILTIN_TOOLS
 
         problems: list[str] = []
+        for ref in profile.scenarios:
+            try:
+                self.step_tools(self.workflow(ref))
+            except ContractError as exc:
+                problems.append(f"{profile.id}: {exc}")
         for role, agent in profile.agents.items():
             for kind, refs, resolver in (
                 ("tool", agent.tools, self.tools),

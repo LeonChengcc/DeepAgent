@@ -24,17 +24,9 @@ FORBIDDEN = (
 MAX_LINE = 120
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--manifest", required=True)
-    parser.add_argument("--output", required=True)
-    parser.add_argument("--fail-on", default="error")
-    args = parser.parse_args()
-
-    manifest = read_json(args.manifest)
-    headers = manifest.get("headers")
+def check_headers(manifest_path: str, headers: list[str]) -> dict:
     if not isinstance(headers, list) or not headers:
-        raise ToolFailure(f"{args.manifest} lists no headers; run codegen first")
+        raise ToolFailure(f"{manifest_path} lists no headers; run codegen first")
 
     findings: list[dict] = []
     checked = 0
@@ -73,18 +65,29 @@ def main() -> None:
             )
 
     errors = [item for item in findings if item["level"] == "error"]
-    payload = {
+    return {
         "ok": not errors,
         "checked": checked,
         "errors": len(errors),
         "warnings": len(findings) - len(errors),
         "findings": findings,
-        "manifest": args.manifest,
+        "manifest": manifest_path,
     }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--manifest", required=True)
+    parser.add_argument("--output", required=True)
+    parser.add_argument("--fail-on", default="error")
+    args = parser.parse_args()
+
+    manifest = read_json(args.manifest)
+    payload = check_headers(args.manifest, manifest.get("headers"))
     write_json(args.output, payload)
-    emit({"ok": not errors, "checked": checked, "errors": len(errors), "output": args.output})
-    if errors and args.fail_on == "error":
-        raise ToolFailure(f"static_check found {len(errors)} error(s); see {args.output}")
+    emit({"ok": payload["ok"], "checked": payload["checked"], "errors": payload["errors"], "output": args.output})
+    if payload["errors"] and args.fail_on == "error":
+        raise ToolFailure(f"static_check found {payload['errors']} error(s); see {args.output}")
 
 
 if __name__ == "__main__":

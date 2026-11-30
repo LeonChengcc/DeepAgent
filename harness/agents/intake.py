@@ -10,6 +10,7 @@ from ..assembly import build_agent
 from ..contracts import AgentProfile, ProfileSpec
 from ..registry import Registry
 from ..tools import build_general_tool, build_publish_tool
+from .clarification import Clarification
 from .states import state_for
 from .workorder import WorkOrderStore
 
@@ -50,18 +51,25 @@ def build(
     on_event: EventFn | None = None,
     checkpointer: Any = None,
     cache: dict[str, Any] | None = None,
+    clarification: Clarification | None = None,
 ) -> IntakeAgent:
     """Assemble the intake agent from the profile contract."""
     agent: AgentProfile = profile.agent("intake")
-    default_workflow = registry.workflow(agent.workflow).id if agent.workflow else ""
+    default_workflow = agent.workflow or ""
 
     publish = build_publish_tool(
         store,
         lambda: (work_order_id, session or "intake"),
         default_workflow=default_workflow,
+        review_rules=profile.review,
+        scenarios={ref: registry.workflow(ref) for ref in profile.scenarios},
+        on_review_failed=_bind_failure(on_event, agent.id),
     )
     tools: list[Any] = [publish]
     general: list[str] = [publish.name]
+    if clarification and clarification.pending():
+        tools.append(clarification.answer_tool())
+        general.append("answer_clarification")
     for ref in agent.tools:
         spec = registry.tool(ref)
         tools.append(build_general_tool(spec, workspace, on_event=_bind(on_event, agent.id)))
@@ -96,3 +104,15 @@ def _bind(fn: EventFn | None, agent: str):
     if fn is None:
         return None
     return lambda kind, payload: fn(kind, agent, payload)
+
+
+def _bind_failure(fn: EventFn | None, agent: str):
+    """Surface a rejected draft so the terminal shows what is missing."""
+    bound = _bind(fn, agent)
+    if bound is None:
+        return None
+
+    def report(issues: list[str]) -> None:
+        bound("note", {"message": f"工单校验未通过（{len(issues)} 项）：{'; '.join(issues)}"})
+
+    return report

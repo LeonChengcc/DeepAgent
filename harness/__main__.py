@@ -13,7 +13,7 @@ import asyncio  # noqa: E402
 import json  # noqa: E402
 from pathlib import Path  # noqa: E402
 
-from .agents.pair import new_run_id, tokens_of  # noqa: E402
+from .agents.pair import tokens_of  # noqa: E402
 from .app import HarnessApp, build_app  # noqa: E402
 from .config import ConfigError  # noqa: E402
 from .contracts import ContractError  # noqa: E402
@@ -33,6 +33,11 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--mode", choices=["repl", "chat", "dev", "status"], default="repl")
     parser.add_argument("--message", default=None, help="single message for --mode chat")
     parser.add_argument("--workflow", default=None, help="override the profile workflow")
+    parser.add_argument(
+        "--no-autostart",
+        action="store_true",
+        help="publish only; do not hand the work order to the dev agent",
+    )
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     parser.add_argument("--list", action="store_true", help="list registry contents and exit")
     return parser
@@ -45,7 +50,7 @@ def _print_registry(app: HarnessApp) -> None:
         for tool_id, spec in sorted(registry.tools[plugin_id].items()):
             print(f"  tool     {plugin_id}:{tool_id}  exe={spec.exe}")
         for workflow_id, workflow in sorted(registry.workflows[plugin_id].items()):
-            print(f"  workflow {plugin_id}:{workflow_id}  {len(workflow.steps)} 步")
+            print(f"  workflow {plugin_id}:{workflow_id}  {len(workflow.step_ids)} 步")
         for skill_id in sorted(registry.skills[plugin_id]):
             print(f"  skill    {plugin_id}:{skill_id}")
         for prompt_id in sorted(registry.prompts[plugin_id]):
@@ -64,14 +69,12 @@ def main(argv: list[str] | None = None) -> int:
             work_order_id=args.order,
             root=Path(args.root) if args.root else None,
             run_id=args.run_id,
+            workspace=Path(args.workspace).resolve() if args.workspace else None,
+            autostart=not args.no_autostart,
         )
     except (ConfigError, ContractError) as exc:
         print(f"配置错误: {exc}", file=sys.stderr)
         return 2
-
-    if args.workspace:
-        app.workspace = Path(args.workspace).resolve()
-        app.workspace.mkdir(parents=True, exist_ok=True)
 
     if args.list:
         _print_registry(app)

@@ -14,6 +14,7 @@ from ..events import EventBus
 from ..registry import Registry
 from ..render import Renderer
 from ..streaming import StreamTranslator, run_stream
+from .clarification import Clarification
 from .workorder import WorkOrder, WorkOrderStore
 
 EventFn = Callable[[str, str, dict[str, Any]], None]
@@ -54,7 +55,7 @@ class RunContext:
         except Exception:  # rendering must never break a run
             pass
 
-    def intake(self) -> agents.intake.IntakeAgent:
+    def intake(self, clarification: Clarification | None = None) -> agents.intake.IntakeAgent:
         return agents.intake.build(
             registry=self.registry,
             profile=self.profile,
@@ -66,6 +67,7 @@ class RunContext:
             on_event=self.emit,
             checkpointer=self.checkpointer,
             cache=self.cache,
+            clarification=clarification,
         )
 
     def dev(
@@ -73,13 +75,15 @@ class RunContext:
         work_order: WorkOrder,
         workflow_ref: str | None = None,
         state_file: Path | None = None,
+        workspace: Path | None = None,
     ) -> agents.dev.DevSession:
         return agents.dev.build(
             registry=self.registry,
             profile=self.profile,
             model_spec=self.config.model,
             work_order=work_order,
-            workspace=self.workspace,
+            workspace=workspace or self.workspace,
+            input_root=self.workspace,
             on_event=self.emit,
             checkpointer=self.checkpointer,
             workflow_ref=workflow_ref,

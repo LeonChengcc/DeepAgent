@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -171,6 +172,54 @@ def test_chat_requires_network_error_is_reported(app: HarnessApp) -> None:
         app.chat("hello")
 
 
+def test_chat_does_not_autostart(app: HarnessApp, monkeypatch) -> None:
+    """chat() is one turn; only converse() hands off."""
+    started: list[bool] = []
+    monkeypatch.setattr(app, "chat", lambda text: {"messages": [], "_published": True})
+    monkeypatch.setattr(app, "run_dev", lambda: started.append(True))
+    app.chat("x")
+    assert started == []
+
+
+def test_converse_hands_off_after_publish(app: HarnessApp, monkeypatch) -> None:
+    started: list[bool] = []
+    monkeypatch.setattr(app, "chat", lambda text: {"messages": [], "_published": True})
+    monkeypatch.setattr(app, "run_dev", lambda: started.append(True))
+    monkeypatch.setattr(app, "done_steps", lambda: [])
+    monkeypatch.setattr(app, "workflow_step_ids", lambda: ["a", "b"])
+    app.converse("x")
+    assert started == [True]
+
+
+def test_converse_skips_handoff_without_publish(app: HarnessApp, monkeypatch) -> None:
+    started: list[bool] = []
+    monkeypatch.setattr(app, "chat", lambda text: {"messages": [], "_published": False})
+    monkeypatch.setattr(app, "run_dev", lambda: started.append(True))
+    app.converse("闲聊")
+    assert started == []
+
+
+def test_converse_skips_handoff_when_workflow_done(app: HarnessApp, monkeypatch) -> None:
+    started: list[bool] = []
+    monkeypatch.setattr(app, "chat", lambda text: {"messages": [], "_published": True})
+    monkeypatch.setattr(app, "run_dev", lambda: started.append(True))
+    monkeypatch.setattr(app, "done_steps", lambda: ["a"])
+    monkeypatch.setattr(app, "workflow_step_ids", lambda: ["a"])
+    app.converse("x")
+    assert started == []
+
+
+def test_autostart_can_be_disabled(app: HarnessApp, monkeypatch) -> None:
+    started: list[bool] = []
+    monkeypatch.setattr(app, "chat", lambda text: {"messages": [], "_published": True})
+    monkeypatch.setattr(app, "run_dev", lambda: started.append(True))
+    monkeypatch.setattr(app, "done_steps", lambda: [])
+    monkeypatch.setattr(app, "workflow_step_ids", lambda: ["a"])
+    app.autostart = False
+    app.converse("x")
+    assert started == []
+
+
 def _connection_error(message: str = "down"):
     import httpx
     from langchain_openai.chat_models.base import OpenAIConnectionError
@@ -213,3 +262,101 @@ def test_turn_retries_are_bounded(app: HarnessApp, monkeypatch) -> None:
     with pytest.raises(OpenAIConnectionError):
         app._run_turn("intake", {"messages": [{"role": "user", "content": "hi"}]})
     assert len(attempts) == app.config.agent.turn_retries
+def test_ecuc_scenario_accepts_work_order_input_and_isolates_revision(app, monkeypatch, real_arxml_large) -> None:
+    from shutil import copyfile
+
+    from harness.tools import build_publish_tool
+
+    profile = app.registry.profile(app.profile_id)
+    scenarios = {ref: app.registry.workflow(ref) for ref in profile.scenarios}
+    publish = build_publish_tool(
+        app.store, lambda: (app.work_order_id, "test"), review_rules=profile.review, scenarios=scenarios
+    )
+    source = app.workspace / "submitted.arxml"
+    copyfile(real_arxml_large, source)
+    draft = {
+        "goal": "从 submitted.arxml 抽取 ECUC 配置并生成配置头",
+        "acceptance": ["通过配置和头文件静态检查"],
+        "scenario": "autosar:ecuc_generation",
+    }
+    assert not publish.invoke(draft)["ok"]
+    draft["inputs"] = {"arxml": source.name}
+    assert publish.invoke(draft)["ok"]
+
+    tools = {}
+
+    def assemble(**kwargs):
+        tools.update({tool.name: tool for tool in kwargs["tools"]})
+
+    monkeypatch.setattr("harness.agents.dev.build_agent", assemble)
+    order = app.store.latest(app.work_order_id)
+    workspace = app._dev_workspace(order)
+    workspace.mkdir(parents=True)
+    session = app.context().dev(order, state_file=app.steps_file, workspace=workspace)
+    assert {"index_input", "extract_configuration", "generate_headers", "accept_configuration"} <= set(session.visible())
+
+    assert "run_python" not in session.all_tool_names
+
+    accept = tools["accept_configuration"]
+    assert not accept.invoke({})["ok"]
+    extracted = tools["extract_configuration"].invoke({})
+    assert extracted["ok"], extracted["log"]
+    assert tools["generate_headers"].invoke({})["ok"]
+    assert not (workspace / "out/index.json").exists()
+    assert app.done_steps() == []
+
+    header = next((workspace / "out/gen").glob("*.h"))
+    original = header.read_bytes()
+    header.write_bytes(original + b"\n/* edited */\n")
+    assert not accept.invoke({})["ok"]
+    header.write_bytes(original)
+    assert accept.invoke({})["ok"]
+    assert app.done_steps() == ["accept_configuration"]
+    report = json.loads((workspace / "out/acceptance.json").read_text(encoding="utf-8"))
+    assert Path(report["input"]) == source
+    assert not tools["extract_configuration"].invoke({})["ok"]
+
+    assert publish.invoke({**draft, "expected_version": 1})["ok"]
+    revised = app.store.latest(app.work_order_id)
+    revised_session = app.context().dev(revised, state_file=app.steps_file, workspace=app._dev_workspace(revised))
+    assert revised_session.thread_id != session.thread_id
+    assert app.done_steps() == []
+    assert not (revised_session.workspace / "out/acceptance.json").exists()
+    assert tools["index_input"].invoke({})["ok"]
+    assert tools["inspect_input"].invoke({"kind": "ECUC-MODULE-CONFIGURATION-VALUES", "name": "*"})["ok"]
+    assert tools["extract_configuration"].invoke({})["ok"]
+    assert tools["generate_headers"].invoke({})["ok"]
+    assert tools["accept_configuration"].invoke({})["ok"]
+
+
+def test_missing_input_pauses_and_intake_answer_resumes(app, monkeypatch, real_arxml) -> None:
+    from shutil import copyfile
+
+    from harness.agents.clarification import Clarification
+
+    order = app.store.publish(
+        app.work_order_id, "ECUC 配置生成", ["静态检查通过"], {"arxml": "restored.arxml"},
+        workflow="autosar:ecuc_generation",
+    )
+    calls = []
+
+    def turn(role, inputs, current=None):
+        calls.append(role)
+        if role == "intake":
+            assert "restored.arxml" in inputs["messages"][0]["content"]
+            clarification.answer("文件已补到原路径")
+        else:
+            assert current == order
+            assert "文件已补到原路径" in inputs["messages"][0]["content"]
+        return {"messages": []}
+
+    monkeypatch.setattr(app, "_run_turn", turn)
+    app.run_dev()
+    clarification = Clarification(app.steps_file.parent)
+    assert clarification.pending()
+    assert calls == []
+    copyfile(real_arxml, app.workspace / "restored.arxml")
+    result = app.converse("文件已经放好了")
+    assert result["_resumed"]
+    assert calls == ["intake", "dev"]
+    assert not clarification.pending()

@@ -1,0 +1,32 @@
+id: ecuc_generation
+name: 从用户指定 ARXML 抽取 ECUC 配置、生成配置头并做静态验收
+steps:
+  - id: validate_input
+    stage: accept_configuration
+    tool: arxml_validate
+    args: {input: $inputs.arxml, output: out/validation.json}
+
+  - id: index_input
+    stage: accept_configuration
+    tool: arxml_index
+    args: {input: $inputs.arxml, output: out/index.json}
+
+  - id: inspect_input
+    stage: accept_configuration
+    tool: arxml_query
+    args: {index: out/index.json, output: out/query.json}
+
+  - id: extract_configuration
+    stage: accept_configuration
+    tool: ecuc_config
+    args: {input: $inputs.arxml, output: out/config.json, module: "*"}
+
+  - id: generate_headers
+    stage: accept_configuration
+    tool: codegen
+    args: {config: out/config.json, output: out/codegen.json, header: ""}
+
+  - id: accept_configuration
+    tool: ecuc_accept
+    produces: [out/acceptance.json]
+    args: {input: $inputs.arxml, config: out/config.json, manifest: out/codegen.json, output: out/acceptance.json}

@@ -44,7 +44,7 @@ def _is_path(key: str, value: str) -> bool:
 
 def test_every_tool_points_at_an_existing_script(registry, scripts: Path) -> None:
     tools = registry.tools["autosar"]
-    assert len(tools) == 11
+    assert len(tools) == 12
     for tool_id, spec in tools.items():
         target = Path(spec.source).parent.parent / spec.exe
         assert target.exists(), f"{tool_id} -> {spec.exe} missing"

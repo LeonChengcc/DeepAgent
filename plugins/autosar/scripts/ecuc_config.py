@@ -45,16 +45,10 @@ def _flatten(node, trail, out):
         _flatten(child, trail, out)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--input", required=True)
-    parser.add_argument("--output", required=True)
-    parser.add_argument("--module", default="*")
-    args = parser.parse_args()
-
-    target = resolve(args.input)
+def extract(input_path: str, module_filter: str) -> dict:
+    target = resolve(input_path)
     if not target.exists():
-        raise ToolFailure(f"input not found: {args.input}")
+        raise ToolFailure(f"input not found: {input_path}")
     files = sorted(target.rglob("*.arxml")) if target.is_dir() else [target]
 
     modules: dict[str, dict] = {}
@@ -62,7 +56,7 @@ def main() -> None:
         root = read_xml(str(file))
         for module in (node for node in root.iter() if local(node.tag) == "ECUC-MODULE-CONFIGURATION-VALUES"):
             name = short_name(module)
-            if args.module not in ("*", "") and name != args.module:
+            if module_filter not in ("*", "") and name != module_filter:
                 continue
             entries: list[dict] = []
             _flatten(module, [name], entries)
@@ -78,27 +72,35 @@ def main() -> None:
 
     if not modules:
         raise ToolFailure(
-            f"no ECUC-MODULE-CONFIGURATION-VALUES matched module='{args.module}' in {args.input}"
+            f"no ECUC-MODULE-CONFIGURATION-VALUES matched module='{module_filter}' in {input_path}"
         )
 
     parameter_count = sum(len(item["parameters"]) for item in modules.values())
-    payload = {
+    return {
         "ok": True,
-        "input": args.input,
-        "module_filter": args.module,
+        "input": input_path,
+        "module_filter": module_filter,
         "module_count": len(modules),
         "parameter_count": parameter_count,
         "modules": [modules[name] for name in sorted(modules)],
     }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--input", required=True)
+    parser.add_argument("--output", required=True)
+    parser.add_argument("--module", default="*")
+    args = parser.parse_args()
+
+    payload = extract(args.input, args.module)
     write_json(args.output, payload)
-    emit(
-        {
-            "ok": True,
-            "modules": len(modules),
-            "parameters": parameter_count,
-            "output": args.output,
-        }
-    )
+    emit({
+        "ok": True,
+        "modules": payload["module_count"],
+        "parameters": payload["parameter_count"],
+        "output": args.output,
+    })
 
 
 if __name__ == "__main__":
