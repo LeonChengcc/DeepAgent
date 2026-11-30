@@ -261,6 +261,34 @@ def test_run_python_missing_allowed_builtin(tmp_path: Path) -> None:
     assert result["ok"] is False
 
 
+def test_unknown_argument_becomes_tool_failure(maker: ToolSpec, tmp_path: Path) -> None:
+    """A stray argument from the model must not crash the run."""
+    workflow = _workflow(
+        StepSpec(id="a", tool="maker", produces=("x.txt",), args={"output": "x.txt"}),
+    )
+    tracker = StepTracker(workflow=workflow)
+    tool = build_step_tool(maker, workflow.steps[0], tracker, tmp_path)
+    result = tool.invoke({"output": "x.txt", "mode": "ok", "artifacts": ["oops"]})
+    assert result["ok"] is False
+    assert "unknown arguments" in result["log"]
+    assert tracker.done == []
+
+
+def test_wrong_argument_type_becomes_tool_failure(tmp_path: Path) -> None:
+    spec = ToolSpec(
+        id="t",
+        desc="d",
+        exe="x.exe",
+        args=("--n", "{n}"),
+        inputs=(ToolInput(name="n", type="int"),),
+        source=str(tmp_path),
+    )
+    tool = build_general_tool(spec, tmp_path)
+    result = tool.invoke({"n": "not-an-int"})
+    assert result["ok"] is False
+    assert "must be an integer" in result["log"]
+
+
 def test_build_general_tool_writes_output(maker: ToolSpec, tmp_path: Path) -> None:
     tool = build_general_tool(maker, tmp_path)
     result = tool.invoke({"output": "gen.txt", "mode": "ok"})

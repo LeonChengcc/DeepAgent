@@ -159,7 +159,15 @@ def _run_spec(
     workspace: Path,
     extra_dirs: tuple[Path, ...],
 ) -> dict[str, Any]:
-    coerced = spec.coerce(values)
+    """Validate arguments, resolve paths, run the tool.
+
+    A bad argument (unknown name, wrong type) is a tool-level failure the model can
+    correct on the next call, so it is returned rather than raised.
+    """
+    try:
+        coerced = spec.coerce(values)
+    except ContractError as exc:
+        return {"ok": False, "log": str(exc), "returncode": -1, "ms": 0}
     kinds = {item.name: item.type for item in spec.inputs}
     resolved = {
         name: _absolutize(value, workspace) if kinds.get(name) == "path" else value
