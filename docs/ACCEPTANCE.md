@@ -14,10 +14,10 @@
 ## 测试
 
 ```
-155 个用例，全部通过
-  离线 151：contracts 15 / registry 13 / process 14 / tools 19 / workorder 12
-            streaming 13 / events_config 17 / app 16 / robustness 12
-            tool_chain 15 / extensibility 5
+170 个用例，全部通过
+  离线 166：contracts 15 / registry 13 / process 14 / script_tools 13 / tools 21
+            workorder 12 / streaming 13 / events_config 17 / app 16
+            robustness 12 / tool_chain 15 / extensibility 5
   真实模型 4：intake 追问、intake 发布、dev 全流程、断点续跑
 ```
 

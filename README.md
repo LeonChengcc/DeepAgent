@@ -2,7 +2,7 @@
 
 把 AutoSAR CP 的开发活动交给 Agent 推动，但确定性由**代码层的约束体系**保证，不依赖模型自觉。
 
-设计文档见 [DESIGN.md](docs/DESIGN.md)。
+设计文档见 [DESIGN.md](docs/DESIGN.md)，上手体验见 [TRY_IT.md](docs/TRY_IT.md)。
 
 ## 确定性从哪来
 
@@ -64,9 +64,10 @@ tests/              代码测试、功能测试、异常用例、真实模型测
 ## 测试
 
 ```powershell
-.\.venv\Scripts\python -m pytest tests -q                       # 全部
-.\.venv\Scripts\python -m pytest tests -q -m "not model"       # 离线
-.\.venv\Scripts\python -m pytest tests -q -m model             # 真实模型
+.\.venv\Scripts\python -m pytest tests -q                       # 全部 170 个
+.\.venv\Scripts\python -m pytest tests -q -m "not model"       # 离线 166 个
+.\.venv\Scripts\python -m pytest tests -q -m model             # 真实模型 4 个
+.\.venv\Scripts\python -m tools.platform_check                 # 五条业务全跑
 ```
 
 `tests/test_tool_chain.py` 用 100 个真实 ARXML（`plugins/autosar/data/real/`）跑完整链路，
