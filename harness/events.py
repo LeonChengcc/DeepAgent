@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import io
 import json
-import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Iterable, Iterator
+from typing import Any, Iterator
 
 TYPES = ("token", "reasoning", "tool_call", "tool_result", "step_done", "error", "note")
 
@@ -72,17 +71,3 @@ def read_events(path: Path) -> Iterator[dict[str, Any]]:
                 yield json.loads(line)
             except json.JSONDecodeError:
                 continue
-
-
-def write_events(path: Path, events: Iterable[dict[str, Any]]) -> None:
-    from .events import _now as now  # local import keeps the public surface small
-
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8", newline="\n") as handle:
-        for item in events:
-            handle.write(json.dumps({"ts": now(), **item}, ensure_ascii=False) + "\n")
-
-
-def is_tty(stream: object | None = None) -> bool:
-    stream = stream or sys.stdout
-    return bool(getattr(stream, "isatty", lambda: False)())

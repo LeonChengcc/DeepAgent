@@ -24,10 +24,6 @@ BUILTIN_TOOLS = {"run_python"}
 """Tools the platform provides directly; profiles may reference them without a plugin YAML."""
 
 
-class ConstraintError(RuntimeError):
-    """Raised when a tool is called outside its allowed window."""
-
-
 @dataclass
 class StepTracker:
     """Authoritative record of workflow progress plus a state file for resume."""

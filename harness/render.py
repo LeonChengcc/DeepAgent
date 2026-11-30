@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from typing import Any, TextIO
 
-from rich.console import Console, Group
+from rich.console import Console
 from rich.markup import escape
 from rich.text import Text
 
@@ -171,10 +171,3 @@ class NullRenderer(Renderer):
         import io
 
         super().__init__(config, stream=io.StringIO())
-
-
-def summarise_group(events: list[dict[str, Any]]) -> Group:
-    """Group events for a single display block (used by the REPL)."""
-    from rich.text import Text as _Text
-
-    return Group(*[_Text(str(e)) for e in events])

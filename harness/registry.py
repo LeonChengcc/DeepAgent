@@ -211,13 +211,6 @@ def scan(plugins_dir: Path, profiles_dir: Path) -> Registry:
     return registry
 
 
-def resolve_agent(registry: Registry, profile_id: str, role: str) -> tuple[AgentProfile, ProfileSpec]:
-    profile = registry.profile(profile_id)
-    return profile.agent(role), profile
-
-
-def step_tool_map(registry: Registry, workflow: WorkflowSpec) -> dict[str, ToolSpec]:
-    return registry.step_tools(workflow)
 
 
 def ordered_steps(workflow: WorkflowSpec) -> list[StepSpec]:
