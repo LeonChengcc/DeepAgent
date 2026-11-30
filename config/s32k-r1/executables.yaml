@@ -1,0 +1,13 @@
+diagnostics: [preview_check]
+gate: [cross_compile_demo, static_check_demo]
+commands:
+  preview_check: &demo
+    executable: $python
+    args: [$project/tools/demo_check.py, static]
+    cwd: .
+    timeout: 10
+  cross_compile_demo:
+    <<: *demo
+    args: [$project/tools/demo_check.py, build]
+  static_check_demo:
+    <<: *demo

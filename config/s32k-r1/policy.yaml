@@ -1,0 +1,8 @@
+protected: [generated, skills, AGENTS.md, .git]
+writable: [src]
+source_suffixes: [.c, .h]
+rules:
+  - id: CP-NO-HEAP
+    pattern: '\b(?:malloc|calloc|realloc|free)\s*\('
+  - id: CP-NO-STDIO
+    pattern: '#\s*include\s*[<"]stdio\.h[>"]'

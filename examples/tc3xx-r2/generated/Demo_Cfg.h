@@ -1,0 +1,1 @@
+#define DEMO_PLATFORM_TC3XX 1

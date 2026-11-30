@@ -1,0 +1,50 @@
+state_dir: .harness
+baselines:
+  s32k-r1:
+    repo_id: demo-autosar
+    platform: s32k
+    baseline_id: r1
+    workspace: examples/s32k-r1
+    policy: config/s32k-r1/policy.yaml
+    executables: config/s32k-r1/executables.yaml
+  tc3xx-r2:
+    repo_id: demo-autosar
+    platform: tc3xx
+    baseline_id: r2
+    workspace: examples/tc3xx-r2
+    policy: config/tc3xx-r2/policy.yaml
+    executables: config/tc3xx-r2/executables.yaml
+
+agents:
+  intake:
+    agent_id: intake_agent
+    model: openai:gpt-5-mini
+    context_schema: work_order
+    system_prompt: >
+      先澄清需求、输入和可验证的验收标准。请工程师确认完整方案后调用发布工具。
+      修订时提交完整替换内容、当前版本号和变更摘要。工具中断时等待工程师审批。
+    tools: [publish_work_order]
+    interrupt_on:
+      publish_work_order:
+        allowed_decisions: [approve, reject]
+  dev:
+    agent_id: dev_agent
+    model: openai:gpt-5-mini
+    context_schema: work_order
+    system_prompt: >
+      根据当前工单、代码现场与基线规则自主规划和验证。工单变更后检查现有改动并重规划。
+      用 write_source 写入完整源文件。完成最新版本后调用 request_delivery 并结束本次响应。
+      只有外部门禁可判定是否交付。
+    tools: [ls, glob, grep, read_file, write_source, request_delivery, preview_check]
+    skills: [/skills]
+    memory: [/AGENTS.md]
+    permissions:
+      - operations: [read]
+        paths: [/.git, '/.git/**']
+        mode: deny
+      - operations: [write]
+        paths: ['/**']
+        mode: deny
+    interrupt_on:
+      preview_check:
+        allowed_decisions: [approve, reject]

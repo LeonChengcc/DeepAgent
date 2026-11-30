@@ -1,0 +1,1 @@
+#define DEMO_PLATFORM_S32K 1
