@@ -1,6 +1,6 @@
 ﻿id: signoff_check
 desc: 对 report.json 执行签收门禁，写出 signoff.json
-exe: bin/signoff_check.exe
+exe: scripts/signoff_check.py
 args: ["--report", "{report}", "--output", "{output}", "--min-coverage", "{min_coverage}"]
 inputs:
   report: {type: path, required: true, desc: report_merge 产出的 report.json}

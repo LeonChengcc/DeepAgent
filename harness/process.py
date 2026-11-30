@@ -1,10 +1,16 @@
-"""Exe execution on Windows with encoding fallback and process-tree kill."""
+"""Tool process execution with encoding fallback and process-tree kill.
+
+A tool's `exe` may be a real binary or a Python script. Scripts are launched with
+the interpreter running the harness (or `HARNESS_PYTHON`), so plugins ship as
+plain `.py` files without a compile step.
+"""
 
 from __future__ import annotations
 
 import os
 import shutil
 import subprocess
+import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,6 +19,8 @@ from .contracts import ToolSpec
 
 _FALLBACK_ENCODINGS = ("utf-8", "gbk", "latin-1")
 _CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+SCRIPT_SUFFIXES = (".py", ".pyw")
+"""Suffixes treated as Python tools rather than native executables."""
 
 
 class ProcessError(RuntimeError):
@@ -48,6 +56,18 @@ def trim(text: str, limit: int = 4000) -> str:
     return f"{text[: limit // 2]}\n... [{len(text) - limit} chars omitted] ...\n{text[-limit // 2:]}"
 
 
+def python_executable() -> str:
+    """Interpreter for `.py` tools; `HARNESS_PYTHON` wins for deployments."""
+    override = os.environ.get("HARNESS_PYTHON", "").strip()
+    if override:
+        return override
+    return sys.executable
+
+
+def is_script(path: Path) -> bool:
+    return path.suffix.lower() in SCRIPT_SUFFIXES
+
+
 def resolve_exe(spec: ToolSpec, fallback_dirs: tuple[Path, ...] = ()) -> Path:
     """Resolve the exe declared in a tool spec relative to its plugin directory."""
     candidates = [spec.plugin_dir / spec.exe]
@@ -55,10 +75,18 @@ def resolve_exe(spec: ToolSpec, fallback_dirs: tuple[Path, ...] = ()) -> Path:
     for candidate in candidates:
         if candidate.exists():
             return candidate.resolve()
-    resolved = shutil.which(spec.exe)
-    if resolved:
-        return Path(resolved)
+    if not is_script(Path(spec.exe)):
+        resolved = shutil.which(spec.exe)
+        if resolved:
+            return Path(resolved)
     raise ProcessError(f"tool '{spec.id}': executable not found: {spec.exe}")
+
+
+def build_command(exe: Path, args: list[str]) -> list[str]:
+    """Prefix a Python tool with its interpreter; binaries run as themselves."""
+    if is_script(exe):
+        return [python_executable(), "-X", "utf8", str(exe), *args]
+    return [str(exe), *args]
 
 
 def build_argv(spec: ToolSpec, values: dict[str, str]) -> list[str]:
@@ -105,7 +133,7 @@ def execute(
     started = time.monotonic()
     try:
         exe = resolve_exe(spec, extra_dirs)
-        argv = [str(exe)] + build_argv(spec, values)
+        argv = build_command(exe, build_argv(spec, values))
     except ProcessError as exc:
         return ExecResult(False, str(exc), -1, 0)
 
@@ -115,7 +143,7 @@ def execute(
 
         payload = json.dumps(values, ensure_ascii=False).encode("utf-8")
         # Literal args stay (script path, subcommand); template args come via stdin.
-        argv = [str(exe)] + [arg for arg in spec.args if "{" not in arg]
+        argv = build_command(exe, [arg for arg in spec.args if "{" not in arg])
 
     workspace.mkdir(parents=True, exist_ok=True)
     try:

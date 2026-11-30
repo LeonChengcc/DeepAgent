@@ -1,6 +1,6 @@
 ﻿id: trace_matrix
 desc: 按需求规格建立追溯矩阵，写出 trace.json
-exe: bin/trace_matrix.exe
+exe: scripts/trace_matrix.py
 args: ["--index", "{index}", "--spec", "{spec}", "--output", "{output}"]
 inputs:
   index: {type: path, required: true, desc: arxml_index 产出的索引 JSON}

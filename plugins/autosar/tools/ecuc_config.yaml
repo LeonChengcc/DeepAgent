@@ -1,6 +1,6 @@
 ﻿id: ecuc_config
 desc: 从 ARXML 抽取 ECUC 配置参数，写出 config.json
-exe: bin/ecuc_config.exe
+exe: scripts/ecuc_config.py
 args: ["--input", "{input}", "--output", "{output}", "--module", "{module}"]
 inputs:
   input: {type: path, required: true, desc: ARXML 文件或目录}

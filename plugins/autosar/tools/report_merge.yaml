@@ -1,6 +1,6 @@
 ﻿id: report_merge
 desc: 合并校验/检查/追溯/差异产物，写出 report.json
-exe: bin/report_merge.exe
+exe: scripts/report_merge.py
 args: ["--validate", "{validate}", "--check", "{check}", "--trace", "{trace}", "--diff", "{diff}", "--output", "{output}"]
 inputs:
   validate: {type: path, required: true, desc: validation.json}

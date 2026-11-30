@@ -21,8 +21,11 @@
 py -3.13 -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
 Copy-Item .env.example .env    # 填入 endpoint / key / 模型名
-.\.venv\Scripts\python plugins\autosar\build_exe.py   # 编译 exe 工具（需要 gcc）
 ```
+
+工具不需要编译。`tools/*.yaml` 里的 `exe` 可以直接写 Python 脚本（`scripts/xxx.py`），
+平台用运行 harness 的解释器启动它，也可以写 `.exe` 原生程序，两种混用没有区别。
+需要指定别的解释器时设 `HARNESS_PYTHON`。
 
 ## 使用
 
@@ -45,14 +48,15 @@ Copy-Item .env.example .env    # 填入 endpoint / key / 模型名
 harness/            平台代码（不含业务）
   contracts.py        五个契约的模型与校验
   registry.py         插件扫描、插件:资源解析、引用校验
-  process.py          exe 执行、编码回退、进程树清理
+  process.py          工具执行（Python 脚本或原生 exe）、编码回退、进程树清理
   tools.py            工具构造、步骤守卫、产物校验、run_python 沙箱
   events.py  render.py 流式事件与终端渲染
   streaming.py        LangGraph 事件流 → harness 事件
   assembly.py         唯一 import deepagents 的地方
   app.py  __main__.py REPL、路由、入口
   agents/             states / workorder / intake / dev / pair
-plugins/autosar/    业务插件：11 个 exe 工具、5 条工作流、2 个技能、2 个提示词
+plugins/autosar/    业务插件：11 个 Python 工具、5 条工作流、2 个技能、2 个提示词
+  scripts/            工具实现（YAML 里的 exe 直接指向这里）
 profiles/           Agent 装配方案
 tests/              代码测试、功能测试、异常用例、真实模型测试
 ```

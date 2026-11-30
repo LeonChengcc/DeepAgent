@@ -1,6 +1,6 @@
 ﻿id: static_check
 desc: 对生成的头文件做结构规则检查，写出 check.json
-exe: bin/static_check.exe
+exe: scripts/static_check.py
 args: ["--manifest", "{manifest}", "--output", "{output}"]
 inputs:
   manifest: {type: path, required: true, desc: codegen 产出的清单 JSON}

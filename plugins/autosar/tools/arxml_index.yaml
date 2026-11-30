@@ -1,6 +1,6 @@
 id: arxml_index
 desc: 为 ARXML 建立元素与交叉引用索引，写出 index.json 供后续步骤复用
-exe: bin/arxml_index.exe
+exe: scripts/arxml_index.py
 args: ["--input", "{input}", "--output", "{output}"]
 inputs:
   input:  {type: path, required: true, desc: ARXML 文件或目录}

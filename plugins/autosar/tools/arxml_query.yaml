@@ -1,6 +1,6 @@
 ﻿id: arxml_query
 desc: 按类型与名字模式筛选索引，写出 query.json
-exe: bin/arxml_query.exe
+exe: scripts/arxml_query.py
 args: ["--index", "{index}", "--kind", "{kind}", "--name", "{name}", "--output", "{output}"]
 inputs:
   index: {type: path, required: true, desc: arxml_index 产出的索引 JSON}

@@ -1,6 +1,6 @@
 ﻿id: arxml_diff
 desc: 比对基线与候选索引，写出 diff.json
-exe: bin/arxml_diff.exe
+exe: scripts/arxml_diff.py
 args: ["--baseline", "{baseline}", "--candidate", "{candidate}", "--output", "{output}"]
 inputs:
   baseline: {type: path, required: true, desc: 基线索引 JSON}

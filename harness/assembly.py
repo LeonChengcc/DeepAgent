@@ -31,7 +31,7 @@ class AgentBuild:
 class RetryingTransport(httpx.BaseTransport):
     """Retry transport-level failures: this egress path drops TLS handshakes."""
 
-    def __init__(self, inner: httpx.BaseTransport, attempts: int = 6, backoff: float = 0.3) -> None:
+    def __init__(self, inner: httpx.BaseTransport, attempts: int = 10, backoff: float = 0.4) -> None:
         self._inner = inner
         self._attempts = attempts
         self._backoff = backoff
@@ -43,7 +43,7 @@ class RetryingTransport(httpx.BaseTransport):
                 return self._inner.handle_request(request)
             except (httpx.TransportError, OSError) as exc:
                 last = exc
-                time.sleep(self._backoff * (attempt + 1))
+                time.sleep(min(self._backoff * (2**attempt), 8.0))
         assert last is not None
         raise last
 
@@ -54,7 +54,7 @@ class RetryingTransport(httpx.BaseTransport):
 class AsyncRetryingTransport(httpx.AsyncBaseTransport):
     """Async counterpart of RetryingTransport."""
 
-    def __init__(self, inner: httpx.AsyncBaseTransport, attempts: int = 6, backoff: float = 0.3) -> None:
+    def __init__(self, inner: httpx.AsyncBaseTransport, attempts: int = 10, backoff: float = 0.4) -> None:
         self._inner = inner
         self._attempts = attempts
         self._backoff = backoff
@@ -66,7 +66,7 @@ class AsyncRetryingTransport(httpx.AsyncBaseTransport):
                 return await self._inner.handle_async_request(request)
             except (httpx.TransportError, OSError) as exc:
                 last = exc
-                await asyncio.sleep(self._backoff * (attempt + 1))
+                await asyncio.sleep(min(self._backoff * (2**attempt), 8.0))
         assert last is not None
         raise last
 
@@ -84,7 +84,7 @@ def build_model(
     timeout: float = 120.0,
     proxy: str | None = None,
     max_retries: int = 2,
-    attempts: int = 6,
+    attempts: int = 10,
 ) -> ChatOpenAI:
     """OpenAI-compatible chat model with a retrying, optionally proxied transport."""
     kwargs: dict[str, Any] = {

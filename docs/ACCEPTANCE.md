@@ -9,7 +9,7 @@
 | 平台 | Windows，Python 3.13.0 |
 | 框架 | deepagents 0.7.43 / langchain 1.5.2 / langgraph 1.2.24 |
 | 模型 | `deepseek-v4.1-flash-1017-cyber` @ `https://api.mooko.ai/v1` |
-| exe 工具 | gcc (MSYS2 UCRT64) 编译的 11 个 PE 启动器 |
+| 工具 | 11 个 Python 脚本工具，由 harness 解释器直接启动，无编译步骤 |
 
 ## 测试
 
@@ -34,7 +34,7 @@
 
 每条都用**真实模型**跑到底，工作流步数、exe 种类、产物传递如下：
 
-| 工作流 | 步数 | 不同 exe | 产物作为下一步输入 |
+| 工作流 | 步数 | 不同工具 | 产物作为下一步输入 |
 |---|---|---|---|
 | `flow_ecuc_baseline` | 13 | 11 | 32 |
 | `flow_com_defs` | 12 | 11 | 30 |

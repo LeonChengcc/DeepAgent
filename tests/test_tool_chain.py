@@ -1,4 +1,4 @@
-"""End-to-end tool chain over real ARXML, exercising every plugin exe."""
+"""End-to-end tool chain over real ARXML, exercising every plugin tool."""
 
 from __future__ import annotations
 
@@ -13,11 +13,11 @@ from harness.registry import ordered_steps
 
 
 @pytest.fixture(scope="module")
-def built(autosar_dir: Path) -> Path:
-    exe = autosar_dir / "bin" / "seed_workspace.exe"
-    if not exe.exists():
-        pytest.skip("exe tools not built; run plugins/autosar/build_exe.py")
-    return autosar_dir / "bin"
+def scripts(autosar_dir: Path) -> Path:
+    """Plugin tools are Python scripts; no build step is needed."""
+    folder = autosar_dir / "scripts"
+    assert (folder / "seed_workspace.py").exists()
+    return folder
 
 
 def _run(registry, tool: str, workspace: Path, **values):
@@ -42,15 +42,16 @@ def _is_path(key: str, value: str) -> bool:
                    "report", "validate", "check", "trace", "diff", "input_dir"} and not value.startswith("-")
 
 
-def test_exe_files_are_real_binaries(built: Path) -> None:
-    exes = sorted(built.glob("*.exe"))
-    assert len(exes) >= 11
-    for exe in exes:
-        head = exe.read_bytes()[:2]
-        assert head == b"MZ", f"{exe.name} is not a PE binary"
+def test_every_tool_points_at_an_existing_script(registry, scripts: Path) -> None:
+    tools = registry.tools["autosar"]
+    assert len(tools) == 11
+    for tool_id, spec in tools.items():
+        target = Path(spec.source).parent.parent / spec.exe
+        assert target.exists(), f"{tool_id} -> {spec.exe} missing"
+        assert target.suffix == ".py"
 
 
-def test_seed_workspace_copies_real_arxml(registry, built: Path, workspace: Path) -> None:
+def test_seed_workspace_copies_real_arxml(registry, scripts: Path, workspace: Path) -> None:
     result = _run(registry, "seed_workspace", workspace, scenario="s1", output="spec/requirements.json")
     assert result.ok is True, result.log
     assert (workspace / "in" / "VCUEcuConfiguration.arxml").exists()
@@ -59,13 +60,13 @@ def test_seed_workspace_copies_real_arxml(registry, built: Path, workspace: Path
     assert payload["requirements"]
 
 
-def test_seed_workspace_unknown_scenario(registry, built: Path, workspace: Path) -> None:
+def test_seed_workspace_unknown_scenario(registry, scripts: Path, workspace: Path) -> None:
     result = _run(registry, "seed_workspace", workspace, scenario="nope", output="spec/r.json")
     assert result.ok is False
     assert "unknown scenario" in result.log
 
 
-def test_validate_flags_broken_xml(registry, built: Path, workspace: Path) -> None:
+def test_validate_flags_broken_xml(registry, scripts: Path, workspace: Path) -> None:
     (workspace / "in").mkdir(parents=True)
     (workspace / "in" / "bad.arxml").write_text("<AUTOSAR><AR-PACKAGE></AUTOSAR>", encoding="utf-8")
     result = _run(registry, "arxml_validate", workspace, input="in/bad.arxml", output="out/v.json")
@@ -73,13 +74,13 @@ def test_validate_flags_broken_xml(registry, built: Path, workspace: Path) -> No
     assert "not well-formed" in result.log
 
 
-def test_validate_missing_input(registry, built: Path, workspace: Path) -> None:
+def test_validate_missing_input(registry, scripts: Path, workspace: Path) -> None:
     result = _run(registry, "arxml_validate", workspace, input="in/ghost.arxml", output="out/v.json")
     assert result.ok is False
     assert "not found" in result.log
 
 
-def test_full_chain_produces_signed_off_report(registry, built: Path, workspace: Path) -> None:
+def test_full_chain_produces_signed_off_report(registry, scripts: Path, workspace: Path) -> None:
     """The 13-step baseline flow, executed exactly as the workflow declares it."""
     workflow: WorkflowSpec = registry.workflow("autosar:flow_ecuc_baseline")
     for step in ordered_steps(workflow):
@@ -95,7 +96,7 @@ def test_full_chain_produces_signed_off_report(registry, built: Path, workspace:
     assert report["summary"]["coverage"] >= 0.9
 
 
-def test_trace_matrix_reports_gaps_for_impossible_requirement(registry, built: Path, workspace: Path) -> None:
+def test_trace_matrix_reports_gaps_for_impossible_requirement(registry, scripts: Path, workspace: Path) -> None:
     """Scenario s7 declares a requirement the ARXML cannot satisfy."""
     _run(registry, "seed_workspace", workspace, scenario="s7", output="spec/requirements.json")
     _run(registry, "arxml_index", workspace, input="in/ArcCore_EcucDefs_Os.arxml", output="out/index.json")
@@ -114,7 +115,7 @@ def test_trace_matrix_reports_gaps_for_impossible_requirement(registry, built: P
     assert payload["rows"][0]["missing"] == ["NotExistingModule"]
 
 
-def test_static_check_catches_float_in_header(registry, built: Path, workspace: Path) -> None:
+def test_static_check_catches_float_in_header(registry, scripts: Path, workspace: Path) -> None:
     (workspace / "out" / "gen").mkdir(parents=True)
     header = workspace / "out" / "gen" / "Broken_Cfg.h"
     header.write_text(
@@ -128,7 +129,7 @@ def test_static_check_catches_float_in_header(registry, built: Path, workspace: 
     assert any(item["rule"] == "CFG-001" for item in payload["findings"])
 
 
-def test_static_check_reports_missing_header(registry, built: Path, workspace: Path) -> None:
+def test_static_check_reports_missing_header(registry, scripts: Path, workspace: Path) -> None:
     manifest = workspace / "out" / "manifest.json"
     manifest.parent.mkdir(parents=True, exist_ok=True)
     manifest.write_text(json.dumps({"headers": ["out/gen/Gone_Cfg.h"]}), encoding="utf-8")
@@ -138,7 +139,7 @@ def test_static_check_reports_missing_header(registry, built: Path, workspace: P
     assert any(item["rule"] == "CFG-000" for item in payload["findings"])
 
 
-def test_codegen_without_config_fails(registry, built: Path, workspace: Path) -> None:
+def test_codegen_without_config_fails(registry, scripts: Path, workspace: Path) -> None:
     bad = workspace / "out" / "config.json"
     bad.parent.mkdir(parents=True, exist_ok=True)
     bad.write_text(json.dumps({"modules": []}), encoding="utf-8")
@@ -147,7 +148,7 @@ def test_codegen_without_config_fails(registry, built: Path, workspace: Path) ->
     assert "no modules" in result.log
 
 
-def test_report_merge_missing_section(registry, built: Path, workspace: Path) -> None:
+def test_report_merge_missing_section(registry, scripts: Path, workspace: Path) -> None:
     result = _run(
         registry,
         "report_merge",
@@ -161,7 +162,7 @@ def test_report_merge_missing_section(registry, built: Path, workspace: Path) ->
     assert "missing or broken input" in result.log
 
 
-def test_arxml_diff_detects_added_and_removed(registry, built: Path, workspace: Path) -> None:
+def test_arxml_diff_detects_added_and_removed(registry, scripts: Path, workspace: Path) -> None:
     _run(registry, "seed_workspace", workspace, scenario="s3", output="spec/r1.json")
     _run(registry, "arxml_index", workspace, input="in/ReceiverComponent.arxml", output="out/left.json")
     _run(registry, "seed_workspace", workspace, scenario="s4", output="spec/r2.json")
@@ -179,7 +180,7 @@ def test_arxml_diff_detects_added_and_removed(registry, built: Path, workspace: 
     assert payload["added_count"] > 0 or payload["removed_count"] > 0
 
 
-def test_arxml_query_filters_kind(registry, built: Path, workspace: Path) -> None:
+def test_arxml_query_filters_kind(registry, scripts: Path, workspace: Path) -> None:
     _run(registry, "seed_workspace", workspace, scenario="s3", output="spec/r.json")
     _run(registry, "arxml_index", workspace, input="in/ReceiverComponent.arxml", output="out/index.json")
     result = _run(
@@ -197,7 +198,7 @@ def test_arxml_query_filters_kind(registry, built: Path, workspace: Path) -> Non
     assert all(row["name"].startswith("Engine") for row in payload["rows"])
 
 
-def test_arxml_query_on_non_index(registry, built: Path, workspace: Path) -> None:
+def test_arxml_query_on_non_index(registry, scripts: Path, workspace: Path) -> None:
     (workspace / "out").mkdir(parents=True, exist_ok=True)
     (workspace / "out" / "fake.json").write_text(json.dumps({"nope": 1}), encoding="utf-8")
     result = _run(
@@ -212,7 +213,7 @@ def test_arxml_query_on_non_index(registry, built: Path, workspace: Path) -> Non
     assert "not an index" in result.log
 
 
-def test_ecuc_config_module_filter_misses(registry, built: Path, workspace: Path) -> None:
+def test_ecuc_config_module_filter_misses(registry, scripts: Path, workspace: Path) -> None:
     _run(registry, "seed_workspace", workspace, scenario="s1", output="spec/r.json")
     result = _run(
         registry,

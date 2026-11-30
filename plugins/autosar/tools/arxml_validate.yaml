@@ -1,6 +1,6 @@
 id: arxml_validate
 desc: 校验 ARXML 结构并写出 validation.json，报告包、元素计数与结构性问题
-exe: bin/arxml_validate.exe
+exe: scripts/arxml_validate.py
 args: ["--input", "{input}", "--output", "{output}"]
 inputs:
   input:  {type: path, required: true, desc: 待校验的 ARXML 文件或目录}

@@ -1,6 +1,6 @@
 ﻿id: seed_workspace
 desc: 把真实 ARXML 与需求规格播种到工作区，写出 requirements 规格
-exe: bin/seed_workspace.exe
+exe: scripts/seed_workspace.py
 args: ["--scenario", "{scenario}", "--output", "{output}", "--input-dir", "{input_dir}"]
 inputs:
   scenario: {type: string, required: true, desc: 场景 id：s1..s6}

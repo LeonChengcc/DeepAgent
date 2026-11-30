@@ -26,7 +26,7 @@ def _write(path: Path, payload: dict) -> Path:
 def test_load_tool_from_repo(autosar_dir: Path) -> None:
     spec = load_tool(autosar_dir / "tools" / "arxml_index.yaml", "autosar")
     assert spec.id == "arxml_index"
-    assert spec.exe.endswith(".exe")
+    assert spec.exe.endswith(".py")
     assert spec.timeout == 180
     schema = spec.json_schema()
     assert schema["required"] == ["input", "output"]

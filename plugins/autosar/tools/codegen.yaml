@@ -1,6 +1,6 @@
 ﻿id: codegen
 desc: 依据 config.json 生成 C 配置头文件，写出 codegen.json
-exe: bin/codegen.exe
+exe: scripts/codegen.py
 args: ["--config", "{config}", "--output", "{output}", "--header", "{header}"]
 inputs:
   config: {type: path, required: true, desc: ecuc_config 产出的 config.json}
