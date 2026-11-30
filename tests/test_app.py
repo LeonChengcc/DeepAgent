@@ -169,3 +169,47 @@ def test_chat_requires_network_error_is_reported(app: HarnessApp) -> None:
     """With an unreachable endpoint the turn must raise, not hang silently."""
     with pytest.raises(Exception):
         app.chat("hello")
+
+
+def _connection_error(message: str = "down"):
+    import httpx
+    from langchain_openai.chat_models.base import OpenAIConnectionError
+
+    return OpenAIConnectionError(
+        message=message, request=httpx.Request("POST", "http://example.invalid/v1")
+    )
+
+
+def test_turn_retries_on_connection_error(app: HarnessApp, monkeypatch) -> None:
+    """A mid-run connection drop restarts the turn instead of losing the session."""
+    calls: list[dict | None] = []
+
+    async def fake_stream(context, session, role, inputs, tool_names):
+        calls.append(inputs)
+        if len(calls) < 3:
+            raise _connection_error("connection dropped")
+        return {"messages": []}
+
+    monkeypatch.setattr("harness.app.stream_agent", fake_stream)
+    app._run_turn("intake", {"messages": [{"role": "user", "content": "hi"}]})
+
+    assert len(calls) == 3
+    assert calls[0] is not None
+    # Retries resume from the checkpoint rather than replaying the prompt.
+    assert calls[1] is None
+    assert calls[2] is None
+
+
+def test_turn_retries_are_bounded(app: HarnessApp, monkeypatch) -> None:
+    from langchain_openai.chat_models.base import OpenAIConnectionError
+
+    attempts: list[int] = []
+
+    async def always_fails(context, session, role, inputs, tool_names):
+        attempts.append(1)
+        raise _connection_error()
+
+    monkeypatch.setattr("harness.app.stream_agent", always_fails)
+    with pytest.raises(OpenAIConnectionError):
+        app._run_turn("intake", {"messages": [{"role": "user", "content": "hi"}]})
+    assert len(attempts) == app.config.agent.turn_retries

@@ -1,90 +1,90 @@
-# AutoSAR CP Agent Harness
+﻿# AutoSAR CP Agent Harness
 
-把 AutoSAR CP 的开发活动交给 Agent 推动，但确定性由**代码层的约束体系**保证，不依赖模型自觉。
+鎶?AutoSAR CP 鐨勫紑鍙戞椿鍔ㄤ氦缁?Agent 鎺ㄥ姩锛屼絾纭畾鎬х敱**浠ｇ爜灞傜殑绾︽潫浣撶郴**淇濊瘉锛屼笉渚濊禆妯″瀷鑷銆?
 
-设计文档见 [DESIGN.md](docs/DESIGN.md)，上手体验见 [TRY_IT.md](docs/TRY_IT.md)。
+璁捐鏂囨。瑙?[DESIGN.md](docs/DESIGN.md)锛屼笂鎵嬩綋楠岃 [TRY_IT.md](docs/TRY_IT.md)銆?
 
-## 确定性从哪来
+## 纭畾鎬т粠鍝潵
 
-| 手段 | 落点 |
+| 鎵嬫 | 钀界偣 |
 |---|---|
-| 上下文隔离 | `DevState` 里没有 `messages`，dev 只读工单 |
-| 不能跳步 | 只暴露下一个未完成步骤的工具 |
-| 不能回退 | 已完成的步骤工具被移除 |
-| 不能假完成 | 步骤产物由代码检查，文件不在就不推进 |
-| 参数不可篡改 | 步骤的固定参数写在 workflow YAML，代码层覆盖模型给的参数 |
-| 溯源 | 工单只增不改，事件双写 JSONL |
+| 涓婁笅鏂囬殧绂?| `DevState` 閲屾病鏈?`messages`锛宒ev 鍙宸ュ崟 |
+| 涓嶈兘璺虫 | 鍙毚闇蹭笅涓€涓湭瀹屾垚姝ラ鐨勫伐鍏?|
+| 涓嶈兘鍥為€€ | 宸插畬鎴愮殑姝ラ宸ュ叿琚Щ闄?|
+| 涓嶈兘鍋囧畬鎴?| 姝ラ浜х墿鐢变唬鐮佹鏌ワ紝鏂囦欢涓嶅湪灏变笉鎺ㄨ繘 |
+| 鍙傛暟涓嶅彲绡℃敼 | 姝ラ鐨勫浐瀹氬弬鏁板啓鍦?workflow YAML锛屼唬鐮佸眰瑕嗙洊妯″瀷缁欑殑鍙傛暟 |
+| 婧簮 | 宸ュ崟鍙涓嶆敼锛屼簨浠跺弻鍐?JSONL |
 
-## 安装
+## 瀹夎
 
 ```powershell
 py -3.13 -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
-Copy-Item .env.example .env    # 填入 endpoint / key / 模型名
+Copy-Item .env.example .env    # 濉叆 endpoint / key / 妯″瀷鍚?
 ```
 
-工具不需要编译。`tools/*.yaml` 里的 `exe` 可以直接写 Python 脚本（`scripts/xxx.py`），
-平台用运行 harness 的解释器启动它，也可以写 `.exe` 原生程序，两种混用没有区别。
-需要指定别的解释器时设 `HARNESS_PYTHON`。
+宸ュ叿涓嶉渶瑕佺紪璇戙€俙tools/*.yaml` 閲岀殑 `exe` 鍙互鐩存帴鍐?Python 鑴氭湰锛坄scripts/xxx.py`锛夛紝
+骞冲彴鐢ㄨ繍琛?harness 鐨勮В閲婂櫒鍚姩瀹冿紝涔熷彲浠ュ啓 `.exe` 鍘熺敓绋嬪簭锛屼袱绉嶆贩鐢ㄦ病鏈夊尯鍒€?
+闇€瑕佹寚瀹氬埆鐨勮В閲婂櫒鏃惰 `HARNESS_PYTHON`銆?
 
-## 使用
+## 浣跨敤
 
 ```powershell
-# 交互式：默认对话 Agent，/dev 切换后 /run 推进工作流
+# 浜や簰寮忥細榛樿瀵硅瘽 Agent锛?dev 鍒囨崲鍚?/run 鎺ㄨ繘宸ヤ綔娴?
 .\.venv\Scripts\python -m harness --profile autosar --order WO-001
 
-# 单发
-.\.venv\Scripts\python -m harness --mode chat --order WO-001 --message "把 in/a.arxml 抽成配置头并签收"
+# 鍗曞彂
+.\.venv\Scripts\python -m harness --mode chat --order WO-001 --message "鎶?in/a.arxml 鎶芥垚閰嶇疆澶村苟绛炬敹"
 .\.venv\Scripts\python -m harness --mode dev  --order WO-001
 .\.venv\Scripts\python -m harness --mode status --order WO-001
 
-# 列出注册表
+# 鍒楀嚭娉ㄥ唽琛?
 .\.venv\Scripts\python -m harness --list
 ```
 
-## 目录
+## 鐩綍
 
 ```
-harness/            平台代码（不含业务）
-  contracts.py        五个契约的模型与校验
-  registry.py         插件扫描、插件:资源解析、引用校验
-  process.py          工具执行（Python 脚本或原生 exe）、编码回退、进程树清理
-  tools.py            工具构造、步骤守卫、产物校验、run_python 沙箱
-  events.py  render.py 流式事件与终端渲染
-  streaming.py        LangGraph 事件流 → harness 事件
-  assembly.py         唯一 import deepagents 的地方
-  app.py  __main__.py REPL、路由、入口
+harness/            骞冲彴浠ｇ爜锛堜笉鍚笟鍔★級
+  contracts.py        浜斾釜濂戠害鐨勬ā鍨嬩笌鏍￠獙
+  registry.py         鎻掍欢鎵弿銆佹彃浠?璧勬簮瑙ｆ瀽銆佸紩鐢ㄦ牎楠?
+  process.py          宸ュ叿鎵ц锛圥ython 鑴氭湰鎴栧師鐢?exe锛夈€佺紪鐮佸洖閫€銆佽繘绋嬫爲娓呯悊
+  tools.py            宸ュ叿鏋勯€犮€佹楠ゅ畧鍗€佷骇鐗╂牎楠屻€乺un_python 娌欑
+  events.py  render.py 娴佸紡浜嬩欢涓庣粓绔覆鏌?
+  streaming.py        LangGraph 浜嬩欢娴?鈫?harness 浜嬩欢
+  assembly.py         鍞竴 import deepagents 鐨勫湴鏂?
+  app.py  __main__.py REPL銆佽矾鐢便€佸叆鍙?
   agents/             states / workorder / intake / dev / pair
-plugins/autosar/    业务插件：11 个 Python 工具、5 条工作流、2 个技能、2 个提示词
-  scripts/            工具实现（YAML 里的 exe 直接指向这里）
-profiles/           Agent 装配方案
-tests/              代码测试、功能测试、异常用例、真实模型测试
+plugins/autosar/    涓氬姟鎻掍欢锛?1 涓?Python 宸ュ叿銆? 鏉″伐浣滄祦銆? 涓妧鑳姐€? 涓彁绀鸿瘝
+  scripts/            宸ュ叿瀹炵幇锛圷AML 閲岀殑 exe 鐩存帴鎸囧悜杩欓噷锛?
+profiles/           Agent 瑁呴厤鏂规
+tests/              浠ｇ爜娴嬭瘯銆佸姛鑳芥祴璇曘€佸紓甯哥敤渚嬨€佺湡瀹炴ā鍨嬫祴璇?
 ```
 
-## 测试
+## 娴嬭瘯
 
 ```powershell
-.\.venv\Scripts\python -m pytest tests -q                       # 全部 170 个
-.\.venv\Scripts\python -m pytest tests -q -m "not model"       # 离线 166 个
-.\.venv\Scripts\python -m pytest tests -q -m model             # 真实模型 4 个
-.\.venv\Scripts\python -m tools.platform_check                 # 五条业务全跑
+.\.venv\Scripts\python -m pytest tests -q                       # 鍏ㄩ儴 170 涓?
+.\.venv\Scripts\python -m pytest tests -q -m "not model"       # 绂荤嚎 166 涓?
+.\.venv\Scripts\python -m pytest tests -q -m model             # 鐪熷疄妯″瀷 4 涓?
+.\.venv\Scripts\python -m tools.platform_check                 # 浜旀潯涓氬姟鍏ㄨ窇
 ```
 
-`tests/test_tool_chain.py` 用 100 个真实 ARXML（`plugins/autosar/data/real/`）跑完整链路，
-含 13 步全流程与 9 个异常用例。
+`tests/test_tool_chain.py` 鐢?100 涓湡瀹?ARXML锛坄plugins/autosar/data/real/`锛夎窇瀹屾暣閾捐矾锛?
+鍚?13 姝ュ叏娴佺▼涓?9 涓紓甯哥敤渚嬨€?
 
-## 扩展
+## 鎵╁睍
 
-| 操作 | 做法 | 平台改动 |
+| 鎿嶄綔 | 鍋氭硶 | 骞冲彴鏀瑰姩 |
 |---|---|---|
-| 加工具 | YAML 进 `plugins/<p>/tools/` + exe 进 `bin/` | 0 |
-| 加工作流 | YAML 进 `plugins/<p>/workflows/` | 0 |
-| 加技能 | `plugins/<p>/skills/<name>/SKILL.md` | 0 |
-| 加 Agent | 改 profile YAML | 0 |
-| 加业务平台 | 新插件目录 + 新 profile | 0 |
+| 鍔犲伐鍏?| YAML 杩?`plugins/<p>/tools/` + exe 杩?`bin/` | 0 |
+| 鍔犲伐浣滄祦 | YAML 杩?`plugins/<p>/workflows/` | 0 |
+| 鍔犳妧鑳?| `plugins/<p>/skills/<name>/SKILL.md` | 0 |
+| 鍔?Agent | 鏀?profile YAML | 0 |
+| 鍔犱笟鍔″钩鍙?| 鏂版彃浠剁洰褰?+ 鏂?profile | 0 |
 
-## 已知环境要求
+## 宸茬煡鐜瑕佹眰
 
-- Windows 上必须让 `PYTHONUTF8=1`（`__main__.py` 已设置），否则中文输出变 `cp936` 乱码
-- 出网需要代理时，设 `HARNESS_HTTP_PROXY`，未设则回落系统代理
-- 端点有丢包时 `assembly.RetryingTransport` 会重试，`HARNESS_MAX_RETRIES` 控制应用层重试
+- Windows 涓婂繀椤昏 `PYTHONUTF8=1`锛坄__main__.py` 宸茶缃級锛屽惁鍒欎腑鏂囪緭鍑哄彉 `cp936` 涔辩爜
+- 鍑虹綉闇€瑕佷唬鐞嗘椂锛岃 `HARNESS_HTTP_PROXY`锛屾湭璁惧垯鍥炶惤绯荤粺浠ｇ悊
+- 绔偣鏈変涪鍖呮椂 `assembly.RetryingTransport` 浼氶噸璇曪紝`HARNESS_MAX_RETRIES` 鎺у埗搴旂敤灞傞噸璇?

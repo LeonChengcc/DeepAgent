@@ -6,6 +6,9 @@ import asyncio
 from pathlib import Path
 from typing import Any, Callable
 
+from openai import APIConnectionError, APITimeoutError
+from langchain_openai.chat_models.base import OpenAIConnectionError
+
 from . import agents
 from .agents.pair import RunContext, new_run_id, stream_agent, tokens_of
 from .config import RuntimeConfig, load
@@ -165,23 +168,46 @@ class HarnessApp:
         return asyncio.run(self._aturn(role, inputs))
 
     async def _aturn(self, role: str, inputs: dict[str, Any]) -> dict[str, Any]:
-        """One agent turn inside a single event loop with an async checkpointer."""
+        """One agent turn inside a single event loop with an async checkpointer.
+
+        Transport retries cover most egress failures; if the connection still drops
+        mid-run, the turn restarts from the last checkpoint instead of losing the
+        whole session.
+        """
         from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
         self.renderer.agent_header(role)
         db = str(self.config.db_path)
         self.config.db_path.parent.mkdir(parents=True, exist_ok=True)
-        async with AsyncSqliteSaver.from_conn_string(db) as saver:
-            context = self.context(saver)
-            if role == "intake":
-                order = None
-                session = context.intake()
-                tool_names = list(session.all_tool_names)
-            else:
-                order = self.store.latest(self.work_order_id)
-                session = context.dev(order, state_file=self.steps_file)
-                tool_names = list(session.all_tool_names)
-            return await stream_agent(context, session, role, inputs, tool_names)
+        attempts = max(1, self.config.agent.turn_retries)
+        last: Exception | None = None
+        for attempt in range(attempts):
+            try:
+                async with AsyncSqliteSaver.from_conn_string(db) as saver:
+                    context = self.context(saver)
+                    if role == "intake":
+                        session = context.intake()
+                    else:
+                        session = context.dev(
+                            self.store.latest(self.work_order_id), state_file=self.steps_file
+                        )
+                    return await stream_agent(
+                        context, session, role, inputs, list(session.all_tool_names)
+                    )
+            except (OpenAIConnectionError, APIConnectionError, APITimeoutError) as exc:
+                last = exc
+                if attempt + 1 >= attempts:
+                    break
+                self.renderer.emit(
+                    {
+                        "type": "note",
+                        "message": f"连接中断，第 {attempt + 2}/{attempts} 次重试",
+                    }
+                )
+                # Resume from the checkpoint rather than replaying the prompt.
+                inputs = None
+        assert last is not None
+        raise last
 
     def report(self, label: str, final: dict[str, Any]) -> None:
         steps = _load_steps(self.steps_file)

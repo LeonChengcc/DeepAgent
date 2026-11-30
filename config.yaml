@@ -13,3 +13,5 @@ render:
 agent:
   max_iterations: 50
   recursion_limit: 80
+  step_retries: 3
+  turn_retries: 3

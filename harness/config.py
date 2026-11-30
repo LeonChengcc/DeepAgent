@@ -115,6 +115,7 @@ class AgentConfig:
     max_iterations: int = 50
     recursion_limit: int = 80
     step_retries: int = 3
+    turn_retries: int = 3
 
 
 @dataclass(frozen=True)
@@ -219,6 +220,7 @@ def load(root: Path | None = None) -> RuntimeConfig:
         max_iterations=_int(raw_agent.get("max_iterations"), 50),
         recursion_limit=_int(raw_agent.get("recursion_limit"), 80),
         step_retries=_int(raw_agent.get("step_retries"), 3),
+        turn_retries=_int(raw_agent.get("turn_retries"), 3),
     )
 
     return RuntimeConfig(model=model, paths=paths, render=render, agent=agent, raw_env=env)
