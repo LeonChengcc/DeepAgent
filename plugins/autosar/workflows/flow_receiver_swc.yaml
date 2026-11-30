@@ -1,0 +1,59 @@
+﻿id: flow_receiver_swc
+name: 场景三 · 接收 SWC 组件追溯
+steps:
+  - id: seed
+    tool: seed_workspace
+    produces: [spec/requirements.json, in/ReceiverComponent.arxml]
+    args: {scenario: s3, output: spec/requirements.json, input_dir: in}
+  - id: validate
+    tool: arxml_validate
+    produces: [out/validation.json]
+    args: {input: in/ReceiverComponent.arxml, output: out/validation.json}
+  - id: index
+    tool: arxml_index
+    produces: [out/index.json]
+    args: {input: in/ReceiverComponent.arxml, output: out/index.json}
+  - id: components
+    tool: arxml_query
+    produces: [out/components.json]
+    args: {index: out/index.json, kind: APPLICATION-SW-COMPONENT-TYPE, name: "*", output: out/components.json}
+  - id: interfaces
+    tool: arxml_query
+    produces: [out/interfaces.json]
+    args: {index: out/index.json, kind: SENDER-RECEIVER-INTERFACE, name: "*", output: out/interfaces.json}
+  - id: ports
+    tool: arxml_query
+    produces: [out/ports.json]
+    args: {index: out/index.json, kind: R-PORT-PROTOTYPE, name: "*", output: out/ports.json}
+  - id: ecuc
+    tool: ecuc_config
+    produces: [out/config.json]
+    args: {input: in/ReceiverComponent.arxml, output: out/config.json, module: "*"}
+  - id: codegen
+    tool: codegen
+    produces: [out/codegen.json, out/gen/ReceiverComponent_Cfg.h]
+    args: {config: out/config.json, output: out/codegen.json, header: ReceiverComponent_Cfg.h}
+  - id: check
+    tool: static_check
+    produces: [out/check.json]
+    args: {manifest: out/codegen.json, output: out/check.json}
+  - id: trace
+    tool: trace_matrix
+    produces: [out/trace.json]
+    args: {index: out/index.json, spec: spec/requirements.json, output: out/trace.json}
+  - id: baseline_index
+    tool: arxml_index
+    produces: [out/index_baseline.json]
+    args: {input: baseline/ReceiverComponent.arxml, output: out/index_baseline.json}
+  - id: diff
+    tool: arxml_diff
+    produces: [out/diff.json]
+    args: {baseline: out/index_baseline.json, candidate: out/index.json, output: out/diff.json}
+  - id: report
+    tool: report_merge
+    produces: [out/report.json]
+    args: {validate: out/validation.json, check: out/check.json, trace: out/trace.json, diff: out/diff.json, output: out/report.json}
+  - id: signoff
+    tool: signoff_check
+    produces: [out/signoff.json]
+    args: {report: out/report.json, output: out/signoff.json, min_coverage: "0.9"}

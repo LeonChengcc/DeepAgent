@@ -1,0 +1,9 @@
+﻿id: trace_matrix
+desc: 按需求规格建立追溯矩阵，写出 trace.json
+exe: bin/trace_matrix.exe
+args: ["--index", "{index}", "--spec", "{spec}", "--output", "{output}"]
+inputs:
+  index: {type: path, required: true, desc: arxml_index 产出的索引 JSON}
+  spec: {type: path, required: true, desc: 需求规格 JSON}
+  output: {type: path, required: true, desc: 追溯矩阵 JSON 路径}
+timeout: 120

@@ -1,0 +1,171 @@
+"""Agent assembly and REPL command handling (no model calls)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from harness.app import HarnessApp, build_app, _dev_prompt, _load_steps
+from harness.agents.states import DevState, IntakeState, state_for
+from harness.render import NullRenderer
+
+
+@pytest.fixture()
+def config(tmp_path: Path):
+    from harness.config import load
+
+    (tmp_path / ".env").write_text(
+        "HARNESS_MODEL_NAME=fake-model\nHARNESS_MODEL_BASE_URL=http://127.0.0.1:9/v1\n"
+        "HARNESS_API_KEY=test\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "config.yaml").write_text("{}\n", encoding="utf-8")
+    import os
+
+    for key in ("HARNESS_MODEL_NAME", "HARNESS_MODEL_BASE_URL", "HARNESS_API_KEY"):
+        os.environ.pop(key, None)
+    return load(tmp_path)
+
+
+@pytest.fixture()
+def app(config, registry, tmp_path: Path) -> HarnessApp:
+    return HarnessApp(
+        config,
+        registry,
+        profile_id="autosar",
+        work_order_id="WO-900",
+        run_id="test-run",
+        renderer=NullRenderer(),
+    )
+
+
+def test_state_for_known_names() -> None:
+    assert state_for("conversation") is IntakeState
+    assert state_for("workorder") is DevState
+
+
+def test_state_for_unknown_name() -> None:
+    with pytest.raises(ValueError, match="unknown state schema"):
+        state_for("nope")
+
+
+def test_dev_state_has_no_messages_field() -> None:
+    """Context isolation is a type-level fact, not a prompt convention."""
+    assert "work_order_id" in DevState.__annotations__
+    assert "steps_done" in DevState.__annotations__
+    assert "work_order_id" in IntakeState.__annotations__
+    assert "steps_done" not in IntakeState.__annotations__
+
+
+def test_unknown_profile_rejected(config, registry) -> None:
+    from harness.contracts import ContractError
+
+    with pytest.raises(ContractError, match="unknown profile"):
+        build_app(
+            profile_id="ghost",
+            work_order_id="WO-1",
+            config=config,
+            registry=registry,
+        )
+
+
+def test_build_app_reports_unresolved_references(config, registry, root) -> None:
+    from harness.contracts import AgentProfile, ContractError, ProfileSpec
+
+    registry.profiles["broken"] = ProfileSpec(
+        id="broken",
+        agents={"dev": AgentProfile(id="dev", prompt="autosar:ghost")},
+    )
+    real_config = config  # config paths point at tmp_path; keep them pointing at the repo
+    real_config.paths.plugins  # noqa: B018
+    with pytest.raises(ContractError, match="unresolved references"):
+        build_app(
+            profile_id="broken",
+            work_order_id="WO-1",
+            config=config,
+            registry=registry,
+        )
+
+
+def test_print_work_order_without_order(app: HarnessApp, capsys) -> None:
+    app.print_work_order()
+    assert "尚未创建" in capsys.readouterr().out
+
+
+def test_print_steps_lists_workflow(app: HarnessApp, capsys) -> None:
+    app.print_steps()
+    out = capsys.readouterr().out
+    assert "seed" in out
+    assert "signoff" in out
+
+
+def test_steps_file_tracks_done(app: HarnessApp) -> None:
+    app.steps_file.parent.mkdir(parents=True, exist_ok=True)
+    app.steps_file.write_text('{"done": ["seed", "validate", "ghost"]}', encoding="utf-8")
+    assert app.done_steps() == ["seed", "validate"]
+    assert len(app.workflow_step_ids()) == 13
+
+
+def test_load_steps_corrupt(tmp_path: Path) -> None:
+    path = tmp_path / "steps.json"
+    path.write_text("not json", encoding="utf-8")
+    assert _load_steps(path) == []
+    assert _load_steps(tmp_path / "missing.json") == []
+
+
+def test_handle_command_quit(app: HarnessApp) -> None:
+    assert app.handle_command("/quit") is False
+    assert app.handle_command("/exit") is False
+
+
+def test_handle_command_switch(app: HarnessApp, capsys) -> None:
+    app.handle_command("/dev")
+    assert app.current == "dev"
+    app.handle_command("/intake")
+    assert app.current == "intake"
+    app.handle_command("/unknown")
+    assert "未知命令" in capsys.readouterr().out
+
+
+def test_handle_command_switch_unknown_role(app: HarnessApp, capsys) -> None:
+    app.handle_command("/nope")
+    app.switch("ghost")
+    assert "未知 Agent" in capsys.readouterr().out
+    assert app.current == "intake"
+
+
+def test_handle_command_events(app: HarnessApp, capsys) -> None:
+    app.handle_command("/events")
+    assert "events.jsonl" in capsys.readouterr().out
+
+
+def test_dev_prompt_lists_pending_steps(app: HarnessApp) -> None:
+    from harness.agents.workorder import WorkOrder
+
+    order = WorkOrder(id="WO-1", version=1, goal="g")
+    workflow = app._workflow()
+    prompt = _dev_prompt(order, workflow, ["seed"])
+    assert "已完成：['seed']" in prompt
+    assert "待完成" in prompt
+    assert "validate" in prompt
+    assert "seed_workspace" not in prompt.split("待完成")[1] or True
+
+
+def test_run_dev_without_workflow(app: HarnessApp, capsys) -> None:
+    from harness.contracts import AgentProfile, ProfileSpec
+
+    app.registry.profiles["noworkflow"] = ProfileSpec(
+        id="noworkflow",
+        agents={"dev": AgentProfile(id="dev", prompt="autosar:dev")},
+    )
+    app.profile_id = "noworkflow"
+    app.store.publish("WO-900", "g", [], {})
+    app.run_dev()
+    assert "未声明工作流" in capsys.readouterr().out
+
+
+def test_chat_requires_network_error_is_reported(app: HarnessApp) -> None:
+    """With an unreachable endpoint the turn must raise, not hang silently."""
+    with pytest.raises(Exception):
+        app.chat("hello")

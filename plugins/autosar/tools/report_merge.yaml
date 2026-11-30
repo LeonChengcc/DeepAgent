@@ -1,0 +1,11 @@
+﻿id: report_merge
+desc: 合并校验/检查/追溯/差异产物，写出 report.json
+exe: bin/report_merge.exe
+args: ["--validate", "{validate}", "--check", "{check}", "--trace", "{trace}", "--diff", "{diff}", "--output", "{output}"]
+inputs:
+  validate: {type: path, required: true, desc: validation.json}
+  check: {type: path, required: true, desc: check.json}
+  trace: {type: path, required: true, desc: trace.json}
+  diff: {type: path, required: false, desc: diff.json，可选}
+  output: {type: path, required: true, desc: 报告 JSON 路径}
+timeout: 120

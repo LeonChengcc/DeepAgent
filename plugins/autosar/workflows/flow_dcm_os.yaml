@@ -1,0 +1,59 @@
+﻿id: flow_dcm_os
+name: 场景五 · Dcm/Os BSWMD 联合检查
+steps:
+  - id: seed
+    tool: seed_workspace
+    produces: [spec/requirements.json, in/ArcCore_EcucDefs_Dcm.arxml]
+    args: {scenario: s5, output: spec/requirements.json, input_dir: in}
+  - id: seed_os
+    tool: seed_workspace
+    produces: [spec/requirements_os.json, in/ArcCore_EcucDefs_Os.arxml]
+    args: {scenario: s6, output: spec/requirements_os.json, input_dir: in}
+  - id: validate
+    tool: arxml_validate
+    produces: [out/validation.json]
+    args: {input: in/ArcCore_EcucDefs_Dcm.arxml, output: out/validation.json}
+  - id: validate_os
+    tool: arxml_validate
+    produces: [out/validation_os.json]
+    args: {input: in/ArcCore_EcucDefs_Os.arxml, output: out/validation_os.json}
+  - id: index
+    tool: arxml_index
+    produces: [out/index.json]
+    args: {input: in/ArcCore_EcucDefs_Dcm.arxml, output: out/index.json}
+  - id: index_os
+    tool: arxml_index
+    produces: [out/index_os.json]
+    args: {input: in/ArcCore_EcucDefs_Os.arxml, output: out/index_os.json}
+  - id: ecuc
+    tool: ecuc_config
+    produces: [out/config.json]
+    args: {input: in/ArcCore_EcucDefs_Dcm.arxml, output: out/config.json, module: Dcm}
+  - id: codegen
+    tool: codegen
+    produces: [out/codegen.json, out/gen/Dcm_Cfg.h]
+    args: {config: out/config.json, output: out/codegen.json, header: Dcm_Cfg.h}
+  - id: check
+    tool: static_check
+    produces: [out/check.json]
+    args: {manifest: out/codegen.json, output: out/check.json}
+  - id: trace
+    tool: trace_matrix
+    produces: [out/trace.json]
+    args: {index: out/index.json, spec: spec/requirements.json, output: out/trace.json}
+  - id: trace_os
+    tool: trace_matrix
+    produces: [out/trace_os.json]
+    args: {index: out/index_os.json, spec: spec/requirements_os.json, output: out/trace_os.json}
+  - id: diff
+    tool: arxml_diff
+    produces: [out/diff.json]
+    args: {baseline: out/index_os.json, candidate: out/index.json, output: out/diff.json}
+  - id: report
+    tool: report_merge
+    produces: [out/report.json]
+    args: {validate: out/validation.json, check: out/check.json, trace: out/trace.json, diff: out/diff.json, output: out/report.json}
+  - id: signoff
+    tool: signoff_check
+    produces: [out/signoff.json]
+    args: {report: out/report.json, output: out/signoff.json, min_coverage: "0.9"}

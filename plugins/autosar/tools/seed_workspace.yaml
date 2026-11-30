@@ -1,0 +1,9 @@
+﻿id: seed_workspace
+desc: 把真实 ARXML 与需求规格播种到工作区，写出 requirements 规格
+exe: bin/seed_workspace.exe
+args: ["--scenario", "{scenario}", "--output", "{output}", "--input-dir", "{input_dir}"]
+inputs:
+  scenario: {type: string, required: true, desc: 场景 id：s1..s6}
+  output: {type: path, required: true, desc: 需求规格 JSON 路径}
+  input_dir: {type: path, required: false, desc: ARXML 输入目录，默认 in}
+timeout: 120

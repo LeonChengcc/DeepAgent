@@ -1,0 +1,15 @@
+paths:
+  plugins: plugins
+  profiles: profiles
+  workspaces: workspaces
+  data: data
+  logs: logs
+
+render:
+  reasoning_lines: 8
+  show_args: true
+  color: true
+
+agent:
+  max_iterations: 50
+  recursion_limit: 80

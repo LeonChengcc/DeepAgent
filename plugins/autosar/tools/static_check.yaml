@@ -1,0 +1,8 @@
+﻿id: static_check
+desc: 对生成的头文件做结构规则检查，写出 check.json
+exe: bin/static_check.exe
+args: ["--manifest", "{manifest}", "--output", "{output}"]
+inputs:
+  manifest: {type: path, required: true, desc: codegen 产出的清单 JSON}
+  output: {type: path, required: true, desc: 检查结果 JSON 路径}
+timeout: 120

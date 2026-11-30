@@ -1,0 +1,9 @@
+﻿id: codegen
+desc: 依据 config.json 生成 C 配置头文件，写出 codegen.json
+exe: bin/codegen.exe
+args: ["--config", "{config}", "--output", "{output}", "--header", "{header}"]
+inputs:
+  config: {type: path, required: true, desc: ecuc_config 产出的 config.json}
+  output: {type: path, required: true, desc: 生成清单 codegen.json 路径}
+  header: {type: string, required: false, desc: 头文件名，默认 <模块>_Cfg.h}
+timeout: 120

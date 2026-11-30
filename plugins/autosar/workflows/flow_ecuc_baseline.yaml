@@ -1,0 +1,67 @@
+id: flow_ecuc_baseline
+name: 场景一 · 全模块 ECUC 基线抽取与签收
+steps:
+  - id: seed
+    tool: seed_workspace
+    produces: [spec/requirements.json, in/VCUEcuConfiguration.arxml, baseline/VCUEcuConfiguration.arxml]
+    args: {scenario: s1, output: spec/requirements.json, input_dir: in}
+
+  - id: validate
+    tool: arxml_validate
+    produces: [out/validation.json]
+    args: {input: in/VCUEcuConfiguration.arxml, output: out/validation.json}
+
+  - id: index
+    tool: arxml_index
+    produces: [out/index.json]
+    args: {input: in/VCUEcuConfiguration.arxml, output: out/index.json}
+
+  - id: modules
+    tool: arxml_query
+    produces: [out/modules.json]
+    args: {index: out/index.json, kind: ECUC-MODULE-CONFIGURATION-VALUES, name: "*", output: out/modules.json}
+
+  - id: containers
+    tool: arxml_query
+    produces: [out/containers.json]
+    args: {index: out/index.json, kind: ECUC-CONTAINER-VALUE, name: "*", output: out/containers.json}
+
+  - id: ecuc
+    tool: ecuc_config
+    produces: [out/config.json]
+    args: {input: in/VCUEcuConfiguration.arxml, output: out/config.json, module: "*"}
+
+  - id: codegen
+    tool: codegen
+    produces: [out/codegen.json, out/gen/EcuC_Cfg.h]
+    args: {config: out/config.json, output: out/codegen.json, header: EcuC_Cfg.h}
+
+  - id: check
+    tool: static_check
+    produces: [out/check.json]
+    args: {manifest: out/codegen.json, output: out/check.json}
+
+  - id: trace
+    tool: trace_matrix
+    produces: [out/trace.json]
+    args: {index: out/index.json, spec: spec/requirements.json, output: out/trace.json}
+
+  - id: baseline_index
+    tool: arxml_index
+    produces: [out/index_baseline.json]
+    args: {input: baseline/VCUEcuConfiguration.arxml, output: out/index_baseline.json}
+
+  - id: diff
+    tool: arxml_diff
+    produces: [out/diff.json]
+    args: {baseline: out/index_baseline.json, candidate: out/index.json, output: out/diff.json}
+
+  - id: report
+    tool: report_merge
+    produces: [out/report.json]
+    args: {validate: out/validation.json, check: out/check.json, trace: out/trace.json, diff: out/diff.json, output: out/report.json}
+
+  - id: signoff
+    tool: signoff_check
+    produces: [out/signoff.json]
+    args: {report: out/report.json, output: out/signoff.json, min_coverage: "0.9"}

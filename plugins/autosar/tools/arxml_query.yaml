@@ -1,0 +1,10 @@
+﻿id: arxml_query
+desc: 按类型与名字模式筛选索引，写出 query.json
+exe: bin/arxml_query.exe
+args: ["--index", "{index}", "--kind", "{kind}", "--name", "{name}", "--output", "{output}"]
+inputs:
+  index: {type: path, required: true, desc: arxml_index 产出的索引 JSON}
+  kind: {type: string, required: true, desc: 元素类型，如 APPLICATION-SW-COMPONENT-TYPE 或 ECUC-CONTAINER-VALUE}
+  name: {type: string, required: false, desc: 名字通配符，默认 *}
+  output: {type: path, required: true, desc: 筛选结果 JSON 路径}
+timeout: 120

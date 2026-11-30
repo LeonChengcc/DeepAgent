@@ -1,0 +1,9 @@
+﻿id: ecuc_config
+desc: 从 ARXML 抽取 ECUC 配置参数，写出 config.json
+exe: bin/ecuc_config.exe
+args: ["--input", "{input}", "--output", "{output}", "--module", "{module}"]
+inputs:
+  input: {type: path, required: true, desc: ARXML 文件或目录}
+  output: {type: path, required: true, desc: 抽取结果 JSON 路径}
+  module: {type: string, required: false, desc: 模块名过滤，* 表示全部}
+timeout: 180

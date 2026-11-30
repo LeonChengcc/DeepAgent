@@ -1,0 +1,9 @@
+﻿id: arxml_diff
+desc: 比对基线与候选索引，写出 diff.json
+exe: bin/arxml_diff.exe
+args: ["--baseline", "{baseline}", "--candidate", "{candidate}", "--output", "{output}"]
+inputs:
+  baseline: {type: path, required: true, desc: 基线索引 JSON}
+  candidate: {type: path, required: true, desc: 候选索引 JSON}
+  output: {type: path, required: true, desc: 差异结果 JSON 路径}
+timeout: 120

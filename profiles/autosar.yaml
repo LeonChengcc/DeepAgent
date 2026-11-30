@@ -1,0 +1,14 @@
+id: autosar
+agents:
+  intake:
+    prompt: autosar:intake
+    state: conversation
+    skills: [autosar:requirement-intake]
+    tools: []
+
+  dev:
+    prompt: autosar:dev
+    state: workorder
+    workflow: autosar:flow_ecuc_baseline
+    skills: [autosar:autosar-flow]
+    tools: [autosar:run_python]

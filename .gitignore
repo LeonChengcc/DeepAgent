@@ -1,0 +1,17 @@
+# deployment config
+.env
+
+# runtime state
+workspaces/
+/data/
+/logs/
+.piptmp/
+.pytest*/
+pytest-of-*/
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+
+# build artifacts of plugin exes are kept on purpose (bin/*.exe)

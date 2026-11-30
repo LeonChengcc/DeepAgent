@@ -1,0 +1,9 @@
+﻿id: signoff_check
+desc: 对 report.json 执行签收门禁，写出 signoff.json
+exe: bin/signoff_check.exe
+args: ["--report", "{report}", "--output", "{output}", "--min-coverage", "{min_coverage}"]
+inputs:
+  report: {type: path, required: true, desc: report_merge 产出的 report.json}
+  output: {type: path, required: true, desc: 签收结果 JSON 路径}
+  min_coverage: {type: string, required: false, desc: 覆盖率下限，默认 0.9}
+timeout: 120
