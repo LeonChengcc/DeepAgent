@@ -77,4 +77,4 @@ PASSED 5/5
 
 - Windows 必须 `PYTHONUTF8=1`；`__main__.py` 已设置，否则中文变 `cp936` 乱码
 - 出网需代理时设 `HARNESS_HTTP_PROXY`，未设则读系统代理；端点丢包由 `RetryingTransport` 重试
-- exe 启动器内嵌解释器绝对路径，换环境后需重跑 `plugins/autosar/build_exe.py`
+- 工具是 Python 脚本，跟随运行 harness 的解释器；需要独立解释器时设 `HARNESS_PYTHON`
